@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// GitHub Pages では https://<user>.github.io/englishwords/ に置かれる
+// GitHub Pages では https://<user>.github.io/<リポジトリ名>/ に置かれる
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   plugins: [
