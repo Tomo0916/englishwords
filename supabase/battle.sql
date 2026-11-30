@@ -35,6 +35,26 @@ create table if not exists public.battle_players (
 );
 alter table public.battle_players enable row level security;
 
+-- アバター・称号（見た目だけ。全教科で共通）
+create table if not exists public.profiles (
+  user_id uuid primary key,
+  avatar text,
+  title text,
+  updated_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+
+-- バトルの表彰（トロフィー）
+create table if not exists public.battle_awards (
+  battle_id uuid not null references public.battles (id) on delete cascade,
+  key text not null,
+  user_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key (battle_id, key)
+);
+alter table public.battle_awards enable row level security;
+create index if not exists battle_awards_user on public.battle_awards (user_id);
+
 -- 問題の種類ごとの点数
 create or replace function public.battle_points(p_kind text)
 returns int language sql immutable as $$
@@ -79,6 +99,8 @@ begin
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
         'user_id', p.user_id, 'email', p.email, 'team', p.team, 'me', p.user_id = v_me,
+        'avatar', (select pr.avatar from public.profiles pr where pr.user_id = p.user_id),
+        'title', (select pr.title from public.profiles pr where pr.user_id = p.user_id),
         'score', case when v_hidden and p.user_id <> v_me then null else p.score end,
         'answered', case when v_hidden and p.user_id <> v_me then null else p.answered end,
         'correct', case when v_hidden and p.user_id <> v_me then null else p.correct end,
@@ -178,8 +200,8 @@ begin
   insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject)
   values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'))
   returning id into v_id;
-  -- 古いバトル（30日より前）は消す
-  delete from public.battles where created_at < now() - interval '30 days';
+  -- 古いバトル（1年より前）は消す（表彰の記録も一緒に消える）
+  delete from public.battles where created_at < now() - interval '365 days';
   return v_id;
 end $$;
 
@@ -230,6 +252,46 @@ begin
   select id into v_id from public.battles where status <> 'closed' order by created_at desc limit 1;
   if v_id is null then return null; end if;
   return public.battle_view(v_id);
+end $$;
+
+-- 講師：表彰を記録する（結果画面を開いたときに、先生の画面が送る。何度送っても同じ）
+create or replace function public.admin_battle_awards(p_id uuid, p_awards jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  a jsonb;
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  for a in select * from jsonb_array_elements(p_awards) loop
+    if exists (select 1 from public.battle_players where battle_id = p_id and user_id = (a ->> 'user_id')::uuid) then
+      insert into public.battle_awards (battle_id, key, user_id)
+      values (p_id, left(a ->> 'key', 20), (a ->> 'user_id')::uuid)
+      on conflict (battle_id, key) do update set user_id = excluded.user_id;
+    end if;
+  end loop;
+end $$;
+
+-- 自分のアバター・称号・これまでの表彰
+create or replace function public.profile_mine()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  return jsonb_build_object(
+    'avatar', (select avatar from public.profiles where user_id = auth.uid()),
+    'title', (select title from public.profiles where user_id = auth.uid()),
+    'awards', coalesce((select jsonb_object_agg(key, n) from (
+      select key, count(*) n from public.battle_awards where user_id = auth.uid() group by key) t), '{}'::jsonb)
+  );
+end $$;
+
+-- アバター・称号を保存する（形がおかしいものは受け付けない）
+create or replace function public.profile_save(p_avatar text, p_title text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if p_avatar is not null and (length(p_avatar) > 800 or p_avatar !~ '^2:[0-9a-n,]*:([0-9a-zA-Z_-]{128}){2}$') then raise exception 'アバターの形がおかしいです'; end if;
+  if p_title is not null and p_title !~ '^[a-z0-9_]{1,30}$' then raise exception '称号の形がおかしいです'; end if;
+  insert into public.profiles (user_id, avatar, title, updated_at) values (auth.uid(), p_avatar, p_title, now())
+  on conflict (user_id) do update set avatar = excluded.avatar, title = excluded.title, updated_at = now();
 end $$;
 
 revoke all on function public.battle_view(uuid) from public, anon, authenticated;

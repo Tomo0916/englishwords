@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
+import { Avatar } from '../avatar/Avatar'
 import { ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
 
 /** 順位の一覧（チーム戦は平均点、個人戦は点数）。big はプロジェクター用 */
@@ -15,7 +16,10 @@ export function RankList({ b, big = false, limit }: { b: Battle; big?: boolean; 
       {shown.map((r, i) => (
         <li key={r.key} className={`${r.me ? 'me' : ''} ${r.team != null ? `t${r.team}` : ''}`}>
           <span className="place">{hidden ? '?' : pl[i]}</span>
-          <span className="name">{r.name}</span>
+          <span className="name">
+            {b.mode === 'solo' && <Avatar value={r.avatar} size={big ? 36 : 24} />}
+            {r.name}
+          </span>
           <span className="rbar">
             <i style={{ width: hidden ? '0%' : `${(r.score / top) * 100}%` }} />
           </span>
@@ -79,8 +83,9 @@ export function Awards({ b, big = false }: { b: Battle; big?: boolean }) {
           const Icon = AWARD_ICON[a.key] ?? Medal
           return (
             <div key={a.key} className={`award ${a.key} ${a.me ? 'me' : ''} ${b.mode === 'team' ? `t${a.team}` : ''}`} style={{ animationDelay: `${i * (big ? 0.6 : 0.15)}s` }}>
-              <Icon size={big ? 40 : 26} />
+              <Icon size={big ? 34 : 22} />
               <b className="award-title">{a.title}</b>
+              <Avatar value={a.avatar} size={big ? 72 : 44} />
               <span className="award-name">{a.name}{a.me ? '（あなた）' : ''}</span>
               <span className="award-value">{a.value}</span>
               <small>{a.desc}</small>

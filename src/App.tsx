@@ -11,6 +11,9 @@ import { Result } from './components/Result'
 import { WordList } from './components/WordList'
 import { Battle } from './components/Battle'
 import { MathHome } from './components/MathHome'
+import { AvatarPage } from './components/AvatarPage'
+import { Avatar } from './avatar/Avatar'
+import { loadProfile, useProfile } from './avatar/profile'
 import { BattleHost } from './components/BattleHost'
 import { BattleBanner } from './components/BattleParts'
 import { loadWords } from './data'
@@ -72,6 +75,7 @@ type View =
   | { kind: 'news' }
   | { kind: 'battle'; id: string }
   | { kind: 'battleHost' }
+  | { kind: 'me' }
 
 const ALL_MODES: Mode[] = ['en2ja', 'ja2en', 'cloze', 'order', 'spell', 'forms']
 
@@ -177,7 +181,11 @@ export default function App() {
     }
   }, [member?.admin, badgeTick])
 
+  const profile = useProfile()
   const canLoad = !supabase || (!!session && !!member?.allowed)
+  useEffect(() => {
+    if (canLoad && supabase) void loadProfile()
+  }, [canLoad])
   useEffect(() => {
     if (!canLoad) return
     loadWords()
@@ -211,6 +219,11 @@ export default function App() {
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={28} height={28} />
             学習アプリ
           </button>
+          {supabase && (
+            <button className="ghost me-btn" onClick={() => setView({ kind: 'me' })} aria-label="マイページ（アバター）">
+              <Avatar value={profile.avatar} size={28} />
+            </button>
+          )}
           {member?.admin && (
             <button className="ghost teacher-btn" onClick={() => setView({ kind: 'admin' })}>
               講師
@@ -257,6 +270,7 @@ export default function App() {
           <Result answers={view.answers} onHome={() => setView({ kind: 'home' })} onAgainWrong={(ids) => start({ mode: view.mode, ids })} />
         )}
         {words && view.kind === 'list' && <WordList words={words} round={view.round} onBack={() => setView({ kind: 'home' })} />}
+        {view.kind === 'me' && <AvatarPage onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'news' && <News admin={!!member?.admin} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBattle={() => setView({ kind: 'battleHost' })} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
         {view.kind === 'settings' && (

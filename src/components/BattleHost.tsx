@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type Battle,
   SUBJECT_KINDS,
@@ -6,7 +6,9 @@ import {
   type BattleKind,
   KIND_INFO,
   TEAM_NAMES,
+  adminAwards,
   adminClose,
+  awards,
   adminCreate,
   adminFinish,
   adminLatest,
@@ -24,6 +26,7 @@ import {
 import type { Word } from '../types'
 import { ArrowLeft, Maximize, Play, Square, Trophy } from '../icons'
 import { Awards, RankList } from './BattleParts'
+import { Avatar } from '../avatar/Avatar'
 
 const SETUP_KEY = 'battle-setup-v1'
 interface Setup {
@@ -72,6 +75,14 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
     const t = setInterval(() => tick((n) => n + 1), 250)
     return () => clearInterval(t)
   }, [])
+  // 表彰を記録する（集計が終わってから1回だけ）
+  const sent = useRef('')
+  const aggregated = !!b && phase === 'done' && msLeft(b) <= -4000
+  useEffect(() => {
+    if (!b || !aggregated || sent.current === b.id) return
+    sent.current = b.id
+    void adminAwards(b.id, awards(b)).catch(() => (sent.current = ''))
+  }, [aggregated, b])
 
   const act = async (f: () => Promise<Battle | null | void>) => {
     setBusy(true)
@@ -122,6 +133,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
                       .map((p) => (
                         <li key={p.user_id}>
                           <button title="タップで次のチームへ" disabled={busy} onClick={() => void act(() => adminMove(b.id, p.user_id, (t + 1) % b.teams))}>
+                            <Avatar value={p.avatar} size={22} />
                             {playerName(p.email)}
                           </button>
                         </li>
@@ -133,7 +145,10 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
           ) : (
             <ul className="host-names">
               {b.players.map((p) => (
-                <li key={p.user_id}>{playerName(p.email)}</li>
+                <li key={p.user_id}>
+                  <Avatar value={p.avatar} size={22} />
+                  {playerName(p.email)}
+                </li>
               ))}
             </ul>
           )}

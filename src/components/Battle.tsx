@@ -25,6 +25,8 @@ import { playWord, prefetchWords, stopSpeaking } from '../speech'
 import type { Word } from '../types'
 import { ArrowLeft, Flame, Trophy, Volume2 } from '../icons'
 import { Awards, RankList } from './BattleParts'
+import { Avatar } from '../avatar/Avatar'
+import { loadProfile, titleLabel } from '../avatar/profile'
 import { CalcPrompt } from './MathHome'
 import { NumPad } from './NumPad'
 import { parseAnswer } from '../math/calc'
@@ -52,6 +54,12 @@ export function Battle({ id, words, onExit, onPractice }: { id: string; words: W
     void load(true)
   }, [load])
   const phase = b ? livePhase(b) : null
+  // 表彰が記録されたら、自分のトロフィーの数を読み直す
+  useEffect(() => {
+    if (!final) return
+    const t = setTimeout(() => void loadProfile(), 5000)
+    return () => clearTimeout(t)
+  }, [final])
   useEffect(() => {
     if (!phase || phase === 'closed') return
     // 終わったら、答えが全部届くのを待ってから最後に1回だけ聞く
@@ -114,6 +122,12 @@ function Lobby({ b }: { b: B }) {
   }
   return (
     <div className="battle-lobby">
+      {me && (
+        <div className="lobby-me">
+          <Avatar value={me.avatar} size={84} />
+          {me.title && <span className="title-tag">{titleLabel(me.title)}</span>}
+        </div>
+      )}
       {b.mode === 'team' && me && <div className={`team-badge t${me.team}`}>あなたは {teamName(me.team)}</div>}
       <p className="lobby-wait">先生がスタートするまで待っていてください</p>
       <ul className="lobby-rules">
