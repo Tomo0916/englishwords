@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* 証明トレーニングの入門編（Tomo0916/proof の js/intro.js）から、問題を作る部分だけを移したもの */
-import { allProblems, PARTS } from "./data/index";
+import { allProblems, PARTS } from "./problems/index";
 import { drawFigure } from "./figure";
 import { texToPlain } from "./notation";
 import { CIRCLED, shortCondition } from "./proof-text";
