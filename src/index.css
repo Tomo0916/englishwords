@@ -418,7 +418,7 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .big-btn { width: 100%; margin-top: 18px; padding: 16px; font-size: 1.05rem; }
 
 /* ---------- 学習アプリ：教科のタブ ---------- */
-.subject-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 12px 0 4px; background: var(--surface-2); border-radius: 14px; }
+.subject-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px; margin: 12px 0 4px; background: var(--surface-2); border-radius: 14px; }
 .subject-tabs button { padding: 10px; border-radius: 10px; font-weight: 700; color: var(--ink-2); }
 .subject-tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 /* 数学 */
@@ -503,3 +503,22 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .proof-prompt { font-size: 0.95rem; line-height: 1.6; margin: 6px 0 10px; }
 .proof-q .choice { font-size: 0.92rem; text-align: left; }
 .proof-explain { background: var(--surface); border-left: 4px solid var(--ok); padding: 8px 10px; border-radius: 8px; }
+
+/* 社会：日本地理 */
+.jp-map { width: 100%; height: auto; display: block; }
+.jp-map .sea { fill: #dbeefa; }
+.jp-map path { stroke: #fff; stroke-width: 0.8; }
+.jp-map path.out { fill: #e6e2d6; }
+.jp-map path.in { fill: #b9d7a8; }
+.jp-map path.hit { fill: #e23b3b; }
+.region-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.region-card { display: grid; gap: 6px; padding: 8px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--line); text-align: center; }
+.region-card .jp-map { aspect-ratio: 4 / 3; border-radius: 8px; }
+.region-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.geo-map { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); margin-bottom: 8px; }
+.geo-map .jp-map { max-height: 36dvh; }
+.geo-prompt { font-weight: 700; line-height: 1.6; }
+.geo-q .choice { justify-content: flex-start; }
+.geo-wrong { list-style: none; padding: 0; width: 100%; display: grid; gap: 6px; text-align: left; }
+.geo-wrong li { display: grid; gap: 2px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.credit { text-align: center; margin-top: 18px; }

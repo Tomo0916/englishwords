@@ -5,6 +5,7 @@ import {
   KIND_INFO,
   PENALTY_MS,
   makeMathStream,
+  makeSocialStream,
   STREAK_BONUS,
   fetchBattle,
   isHiddenNow,
@@ -29,6 +30,7 @@ import { Avatar } from '../avatar/Avatar'
 import { loadProfile, titleLabel } from '../avatar/profile'
 import { CalcPrompt } from './MathHome'
 import { NumPad } from './NumPad'
+import { GeoQuestionView } from './SocialHome'
 import { parseAnswer } from '../math/calc'
 import { texHtml } from '../math/tex'
 
@@ -100,11 +102,11 @@ export function Battle({ id, words, onExit, onPractice }: { id: string; words: W
         >
           <ArrowLeft size={18} /> {phase === 'run' ? 'ぬける' : 'ホーム'}
         </button>
-        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
       </div>
       {err && <p className="error fine">通信がうまくいっていません：{err}</p>}
       {(phase === 'ready' || phase === 'countdown') && <Lobby b={b} />}
-      {phase === 'run' && (b.subject === 'math' || range.length > 0) && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
+      {phase === 'run' && (b.subject === 'math' || b.subject === 'social' || range.length > 0) && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
       {(phase === 'done' || phase === 'closed') && <Result b={b} final={final || phase === 'closed'} byId={byId} wrongIds={wrong} onPractice={onPractice} />}
     </div>
   )
@@ -149,11 +151,14 @@ function Lobby({ b }: { b: B }) {
 
 function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: Word[]; myTeam: number; onWrong: (id: number) => void }) {
   const kinds = b.kinds.join(',')
-  const math = b.subject === 'math'
-  const next = useMemo(
-    () => (math ? makeMathStream(kinds.split(',') as B['kinds']) : makeQuestionStream(range, kinds.split(',') as B['kinds'], pool)),
-    [math, range, kinds, pool],
-  )
+  const subject = b.subject ?? 'english'
+  const regionIdx = b.word_ids.join(',')
+  const next = useMemo(() => {
+    const ks = kinds.split(',') as B['kinds']
+    if (subject === 'math') return makeMathStream(ks)
+    if (subject === 'social') return makeSocialStream(ks, regionIdx.split(',').map(Number))
+    return makeQuestionStream(range, ks, pool)
+  }, [subject, regionIdx, range, kinds, pool])
   const [q, setQ] = useState<BQuestion>(() => next())
   const [chosen, setChosen] = useState<string | null>(null)
   const [score, setScore] = useState(() => b.players.find((p) => p.me)?.score ?? 0)
@@ -184,7 +189,7 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
         record(q.word.id, false) // まちがえた単語は「苦手」に入る
         onWrong(q.word.id)
       }
-      setTimeout(goNext, PENALTY_MS + (q.proof ? 2600 : 400))
+      setTimeout(goNext, PENALTY_MS + (q.proof ? 2600 : q.geo ? 1400 : 400))
     }
   }
 
@@ -232,6 +237,15 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
 function BattleQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
   if (q.calc) return <CalcQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
   if (q.proof) return <ProofQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+  if (q.geo)
+    return (
+      <div className="battle-q">
+        <div className="kind-tag">
+          {KIND_INFO[q.kind].label} <span>{KIND_INFO[q.kind].pts}点</span>
+        </div>
+        <GeoQuestionView q={q.geo} chosen={chosen} onAnswer={(c) => onAnswer(c, c === q.answer)} />
+      </div>
+    )
   return <WordQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
 }
 

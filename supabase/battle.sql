@@ -1,4 +1,4 @@
--- バトル（英語・数学。先生が開き、ログインしている生徒が参加して、時間内に点数をきそう）
+-- バトル（英語・数学・社会。社会は word_ids に地方の番号を入れる。先生が開き、ログインしている生徒が参加して、時間内に点数をきそう）
 -- Supabase の SQL Editor に貼り付けて Run（何度実行しても大丈夫）。schema.sql と members.sql を先に実行しておくこと。
 -- テーブルは直接は読み書きできず、下の関数だけを通して使う。
 
@@ -65,6 +65,8 @@ returns int language sql immutable as $$
     when 'kuku' then 10 when 'addsub' then 15 when 'muldiv' then 20 when 'signed' then 20
     -- 数学（証明）
     when 'pcond' then 20 when 'preason' then 20 when 'pcorr' then 15
+    -- 社会（日本地理）
+    when 'gpref' then 15 when 'gcap' then 15 when 'gfact' then 20
     else 0 end;
 $$;
 

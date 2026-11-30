@@ -24,6 +24,7 @@ import {
   teamName,
 } from '../battle'
 import type { Word } from '../types'
+import { REGIONS } from '../social/geo'
 import { ArrowLeft, Maximize, Play, Square, Trophy } from '../icons'
 import { Awards, RankList } from './BattleParts'
 import { Avatar } from '../avatar/Avatar'
@@ -39,8 +40,10 @@ interface Setup {
   mode: 'team' | 'solo'
   teams: number
   hideLast: boolean
+  /** 社会：地方（REGIONS の番号） */
+  regions: number[]
 }
-const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true }
+const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true, regions: [0] }
 function loadSetup(): Setup {
   try {
     return { ...DEFAULT_SETUP, ...(JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Partial<Setup> | null) }
@@ -107,7 +110,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
         <button className="ghost" onClick={onBack}>
           <ArrowLeft size={18} /> 講師用ページ
         </button>
-        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
         <button className="ghost" onClick={full} aria-label="全画面">
           <Maximize size={18} /> 全画面
         </button>
@@ -236,12 +239,14 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
   const title =
     s.subject === 'math'
       ? kinds.map((k) => KIND_INFO[k].label).join('・')
-      : s.round === 'all'
+      : s.subject === 'social'
+        ? s.regions.map((i) => REGIONS[i].label.replace('地方', '')).join('・')
+        : s.round === 'all'
         ? `No.${s.from}〜${s.to}`
         : s.round === 13
           ? `付録`
           : `ROUND ${s.round}（No.${s.from}〜${s.to}）`
-  const ok = (s.subject === 'math' || ids.length >= 4) && kinds.length > 0
+  const ok = (s.subject === 'math' || (s.subject === 'social' ? s.regions.length > 0 : ids.length >= 4)) && kinds.length > 0
 
   return (
     <div className="battle-setup admin">
@@ -255,9 +260,9 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
       <section>
         <h3>教科</h3>
         <div className="seg">
-          {(['english', 'math'] as Subject[]).map((sub) => (
+          {(['english', 'math', 'social'] as Subject[]).map((sub) => (
             <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
-              {sub === 'english' ? '英語（英単語）' : '数学（計算・証明）'}
+              {sub === 'english' ? '英語（英単語）' : sub === 'math' ? '数学（計算・証明）' : '社会（日本地理）'}
             </button>
           ))}
         </div>
@@ -284,6 +289,19 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
           </div>
         )}
       </section>}
+
+      {s.subject === 'social' && (
+        <section>
+          <h3>地方</h3>
+          <div className="seg wrap">
+            {REGIONS.map((r, i) => (
+              <button key={r.key} className={s.regions.includes(i) ? 'on' : ''} onClick={() => set({ regions: s.regions.includes(i) ? s.regions.filter((x) => x !== i) : [...s.regions, i].sort() })}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <h3>問題の種類</h3>
@@ -343,7 +361,7 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
       <button
         className="primary big-btn"
         disabled={!ok || busy}
-        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title })}
+        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : s.subject === 'social' ? s.regions : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title })}
       >
         バトルを開く（参加の受付を始める）
       </button>
