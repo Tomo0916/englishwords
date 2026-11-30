@@ -3,8 +3,11 @@ import { displayName, isNickAccount } from './account'
 import { meaningText, pickDistractors, shuffle, supports } from './quiz'
 import { supabase } from './supabase'
 import type { Word } from './types'
+import { type CalcKind, type CalcQ, makeCalc } from './math/calc'
 
-export type BattleKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
+export type Subject = 'english' | 'math'
+export type EnglishKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
+export type BattleKind = EnglishKind | CalcKind
 export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
 
 export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
@@ -12,8 +15,17 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   listen: { label: '聞き取り', detail: '音声だけ → 意味を4択', pts: 15 },
   ja2en: { label: '単語を選ぶ', detail: '日本語 → 英単語を4択', pts: 15 },
   spell: { label: 'スペル', detail: '日本語 → 英単語を入力', pts: 30 },
+  kuku: { label: '九九', detail: '1の段〜9の段', pts: 10 },
+  addsub: { label: 'たし算・ひき算', detail: '2けたの暗算', pts: 15 },
+  muldiv: { label: 'かけ算・わり算', detail: '2けた×1けた、わり算', pts: 20 },
+  signed: { label: '正負の数', detail: '中1・負の数の計算', pts: 20 },
 }
-export const ALL_KINDS = Object.keys(KIND_INFO) as BattleKind[]
+export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
+  english: ['en2ja', 'listen', 'ja2en', 'spell'],
+  math: ['kuku', 'addsub', 'muldiv', 'signed'],
+}
+export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学' }
+export const ALL_KINDS = SUBJECT_KINDS.english
 /** 3問連続正解ごとのボーナス */
 export const STREAK_BONUS = 5
 /** まちがえたあと、次の問題に進めるまでの時間 */
@@ -32,6 +44,7 @@ export interface Player {
 
 export interface Battle {
   id: string
+  subject?: Subject
   status: 'ready' | 'run' | 'closed'
   phase: Phase
   mode: 'team' | 'solo'
@@ -95,7 +108,7 @@ export async function adminClose(id: string) {
   const { error } = await supabase.rpc('admin_battle_close', { p_id: id })
   if (error) throw new Error(error.message)
 }
-export async function adminCreate(o: { mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string }) {
+export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string }) {
   if (!supabase) return null
   const { data, error } = await supabase.rpc('admin_battle_create', {
     p_mode: o.mode,
@@ -105,6 +118,7 @@ export async function adminCreate(o: { mode: 'team' | 'solo'; teams: number; ids
     p_sec: o.sec,
     p_hide_last: o.hideLast,
     p_title: o.title,
+    p_subject: o.subject,
   })
   if (error) throw new Error(error.message)
   return data as string
@@ -130,14 +144,29 @@ export function sendAnswer(id: string, kind: BattleKind, correct: boolean): Prom
 
 export interface BQuestion {
   key: number
-  word: Word
   kind: BattleKind
-  /** 4択の選択肢（スペルは空） */
+  /** 英語の問題の単語 */
+  word?: Word
+  /** 数学（計算）の問題 */
+  calc?: CalcQ
+  /** 4択の選択肢（スペル・計算は空） */
   options: string[]
   answer: string
 }
 
 const canAsk = (w: Word, k: BattleKind) => (k === 'spell' ? supports(w, 'spell') : supports(w, 'en2ja'))
+
+/** 数学（計算）の問題の列 */
+export function makeMathStream(kinds: BattleKind[]) {
+  let key = 0
+  const ks = kinds.filter((k): k is CalcKind => k in KIND_INFO && SUBJECT_KINDS.math.includes(k))
+  return function next(): BQuestion {
+    const kind = ks[Math.floor(Math.random() * ks.length)] ?? 'kuku'
+    const calc = makeCalc(kind)
+    key++
+    return { key, kind, calc, options: [], answer: String(calc.answer) }
+  }
+}
 
 /** 出題範囲から、終わりのない問題の列を作る（同じ語は一巡するまで出さない） */
 export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Word[]) {
@@ -146,7 +175,7 @@ export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Wor
   return function next(): BQuestion {
     if (!bag.length) bag = shuffle(words)
     const w = bag.pop()!
-    const ok = kinds.filter((k) => canAsk(w, k))
+    const ok = kinds.filter((k): k is EnglishKind => SUBJECT_KINDS.english.includes(k) && canAsk(w, k))
     const kind = ok[Math.floor(Math.random() * ok.length)] ?? 'en2ja'
     key++
     if (kind === 'spell') return { key, word: w, kind, options: [], answer: w.word }
@@ -194,4 +223,38 @@ export function places(rs: Rank[]) {
 export const mmss = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+// ---------- MVP ----------
+
+export interface Award {
+  key: string
+  title: string
+  desc: string
+  name: string
+  userId: string
+  value: string
+  me: boolean
+  team: number
+}
+
+/** 結果から賞を決める。同じ人が取りすぎないよう、1人2つまで（3つ目はその部門の2番目の人へ） */
+export function awards(b: Battle): Award[] {
+  const ps = b.players.filter((p) => (p.answered ?? 0) > 0)
+  if (!ps.length) return []
+  const count = new Map<string, number>()
+  const out: Award[] = []
+  const give = (key: string, title: string, desc: string, score: (p: Player) => number, show: (p: Player) => string, ok: (p: Player) => boolean = () => true) => {
+    const cand = ps.filter((p) => ok(p) && score(p) > 0).sort((a, c) => score(c) - score(a) || (c.score ?? 0) - (a.score ?? 0))
+    const pick = cand.find((p) => (count.get(p.user_id) ?? 0) < 2) ?? cand[0]
+    if (!pick) return
+    count.set(pick.user_id, (count.get(pick.user_id) ?? 0) + 1)
+    out.push({ key, title, desc, name: playerName(pick.email), userId: pick.user_id, value: show(pick), me: pick.me, team: pick.team })
+  }
+  give('mvp', 'MVP', 'いちばん多く点を取った人', (p) => p.score ?? 0, (p) => `${p.score}点`)
+  give('correct', '正解王', 'いちばん多く正解した人', (p) => p.correct ?? 0, (p) => `${p.correct}問正解`)
+  give('streak', '連続正解賞', 'いちばん長く連続で正解した人', (p) => p.best_streak ?? 0, (p) => `${p.best_streak}連続`, (p) => (p.best_streak ?? 0) >= 3)
+  give('accuracy', 'ノーミス賞', '正解率がいちばん高い人（5問以上）', (p) => (p.correct ?? 0) / (p.answered ?? 1), (p) => `${Math.round(((p.correct ?? 0) / (p.answered ?? 1)) * 100)}%`, (p) => (p.answered ?? 0) >= 5)
+  give('challenge', 'チャレンジ賞', 'いちばん多く問題に挑戦した人', (p) => p.answered ?? 0, (p) => `${p.answered}問`)
+  return out
 }

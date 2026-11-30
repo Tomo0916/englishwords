@@ -4,6 +4,7 @@ import {
   type BQuestion,
   KIND_INFO,
   PENALTY_MS,
+  makeMathStream,
   STREAK_BONUS,
   fetchBattle,
   isHiddenNow,
@@ -23,7 +24,10 @@ import { normalize, meaningText, posText } from '../quiz'
 import { playWord, prefetchWords, stopSpeaking } from '../speech'
 import type { Word } from '../types'
 import { ArrowLeft, Flame, Trophy, Volume2 } from '../icons'
-import { RankList } from './BattleParts'
+import { Awards, RankList } from './BattleParts'
+import { CalcPrompt } from './MathHome'
+import { NumPad } from './NumPad'
+import { parseAnswer } from '../math/calc'
 
 /** 生徒の画面：参加 → 待機 → カウントダウン → 問題 → 結果 */
 export function Battle({ id, words, onExit, onPractice }: { id: string; words: Word[]; onExit: () => void; onPractice: (ids: number[]) => void }) {
@@ -87,11 +91,11 @@ export function Battle({ id, words, onExit, onPractice }: { id: string; words: W
         >
           <ArrowLeft size={18} /> {phase === 'run' ? 'ぬける' : 'ホーム'}
         </button>
-        <b>単語バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
       </div>
       {err && <p className="error fine">通信がうまくいっていません：{err}</p>}
       {(phase === 'ready' || phase === 'countdown') && <Lobby b={b} />}
-      {phase === 'run' && range.length > 0 && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
+      {phase === 'run' && (b.subject === 'math' || range.length > 0) && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
       {(phase === 'done' || phase === 'closed') && <Result b={b} final={final || phase === 'closed'} byId={byId} wrongIds={wrong} onPractice={onPractice} />}
     </div>
   )
@@ -130,7 +134,11 @@ function Lobby({ b }: { b: B }) {
 
 function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: Word[]; myTeam: number; onWrong: (id: number) => void }) {
   const kinds = b.kinds.join(',')
-  const next = useMemo(() => makeQuestionStream(range, kinds.split(',') as B['kinds'], pool), [range, kinds, pool])
+  const math = b.subject === 'math'
+  const next = useMemo(
+    () => (math ? makeMathStream(kinds.split(',') as B['kinds']) : makeQuestionStream(range, kinds.split(',') as B['kinds'], pool)),
+    [math, range, kinds, pool],
+  )
   const [q, setQ] = useState<BQuestion>(() => next())
   const [chosen, setChosen] = useState<string | null>(null)
   const [score, setScore] = useState(() => b.players.find((p) => p.me)?.score ?? 0)
@@ -157,15 +165,17 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
       setTimeout(goNext, 450)
     } else {
       setStreak(0)
-      record(q.word.id, false) // まちがえた単語は「苦手」に入る
-      onWrong(q.word.id)
+      if (q.word) {
+        record(q.word.id, false) // まちがえた単語は「苦手」に入る
+        onWrong(q.word.id)
+      }
       setTimeout(goNext, PENALTY_MS + 400)
     }
   }
 
   // 聞き取りは、出たときに自動で流す
   useEffect(() => {
-    if (q.kind === 'listen') void playWord(q.word, false)
+    if (q.kind === 'listen' && q.word) void playWord(q.word, false)
   }, [q])
 
   const hidden = isHiddenNow(b)
@@ -205,7 +215,37 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
 }
 
 function BattleQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
-  const w = q.word
+  if (q.calc) return <CalcQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+  return <WordQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+}
+
+function CalcQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
+  const [val, setVal] = useState('')
+  const answered = chosen != null
+  const right = answered && parseAnswer(val) === q.calc!.answer
+  return (
+    <div className="question battle-q">
+      <div className="kind-tag">
+        {KIND_INFO[q.kind].label} <span>{KIND_INFO[q.kind].pts}点</span>
+      </div>
+      <CalcPrompt q={q.calc!} val={val} shown={answered ? (right ? 'right' : 'wrong') : null} hideNote />
+      {answered && !right && <p className="answer-line">正解：<b>{q.calc!.answer}</b></p>}
+      <NumPad
+        value={val}
+        onChange={setVal}
+        minus={q.kind === 'signed'}
+        disabled={answered}
+        onSubmit={() => {
+          const a = parseAnswer(val)
+          if (a !== null) onAnswer(val, a === q.calc!.answer)
+        }}
+      />
+    </div>
+  )
+}
+
+function WordQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
+  const w = q.word!
   const answered = chosen != null
   const [val, setVal] = useState('')
 
@@ -327,6 +367,7 @@ function Result({ b, final, byId, wrongIds, onPractice }: { b: B; final: boolean
           )}
         </div>
       )}
+      <Awards b={b} />
       <RankList b={b} />
       {wrongIds.length > 0 && (
         <section className="b-wrong">

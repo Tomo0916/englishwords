@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { type Battle, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
-import { ChevronRight, Swords } from '../icons'
+import { type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
+import { ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
 
 /** 順位の一覧（チーム戦は平均点、個人戦は点数）。big はプロジェクター用 */
 export function RankList({ b, big = false, limit }: { b: Battle; big?: boolean; limit?: number }) {
@@ -55,10 +55,40 @@ export function BattleBanner({ onOpen }: { onOpen: (id: string) => void }) {
     <button className={`battle-banner ${phase}`} onClick={() => onOpen(b.id)}>
       <Swords size={28} />
       <span>
-        <b>単語バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
         <small>{text}</small>
       </span>
       <ChevronRight />
     </button>
   )
 }
+
+const AWARD_ICON: Record<string, typeof Crown> = { mvp: Crown, correct: Trophy, streak: Flame, accuracy: Target, challenge: Zap }
+
+/** MVP の表彰（毎回の結果で。1位以外の人にも光が当たるよう、賞をいくつか用意） */
+export function Awards({ b, big = false }: { b: Battle; big?: boolean }) {
+  const list = awards(b)
+  if (!list.length) return null
+  return (
+    <section className={`awards ${big ? 'big' : ''}`}>
+      <h3>
+        <Medal size={big ? 30 : 20} /> 表彰
+      </h3>
+      <div className="award-grid">
+        {list.map((a, i) => {
+          const Icon = AWARD_ICON[a.key] ?? Medal
+          return (
+            <div key={a.key} className={`award ${a.key} ${a.me ? 'me' : ''} ${b.mode === 'team' ? `t${a.team}` : ''}`} style={{ animationDelay: `${i * (big ? 0.6 : 0.15)}s` }}>
+              <Icon size={big ? 40 : 26} />
+              <b className="award-title">{a.title}</b>
+              <span className="award-name">{a.name}{a.me ? '（あなた）' : ''}</span>
+              <span className="award-value">{a.value}</span>
+              <small>{a.desc}</small>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
