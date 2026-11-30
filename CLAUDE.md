@@ -12,3 +12,4 @@
 - バトル・アバター・表彰・対戦ルーム・学習の記録・宿題・確認テストの SQL は `supabase/battle.sql`（変えたら先生に再実行を頼む）
 - 教科の中身：英語（Supabase の words）、数学（`src/math/`：calc.ts 計算・more.ts 4択・proof/ 証明）、社会（`src/social/geo.ts` 日本地理、`src/subjects/social.ts` 世界地理・歴史）、理科（`src/subjects/science.ts`）、国語（`src/subjects/japanese.ts`）。一問一答は `registerUnits` で足すだけで、練習・確認テスト・バトル・宿題・今日の1問に出る
 - フォルダ名に `data` を使わない（.gitignore で GitHub に上がらず、公開のビルドが失敗する）。大きな変更のあとは、新しく clone して npm ci → npm run build で確かめる
+- 教科書（東大阪市・2026年度）：国語＝光村、数学＝啓林館、理科＝啓林館、地理＝帝国、歴史＝日文、英語＝三省堂。単元は教科書の章の順・名前に合わせる。数学の章ごとの自動問題は `src/subjects/math.ts`（`gen`）、理科・社会・国語は `lines()` の1行1問（問題|正解|誤1|誤2|誤3|解説）。単元の id は宿題・記録・合格に残るので変えない
