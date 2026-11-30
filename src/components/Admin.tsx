@@ -3,7 +3,7 @@ import { displayName, isNickAccount, toAuthEmail } from '../account'
 import { supabase } from '../supabase'
 import type { Word } from '../types'
 import { AdminReports } from './AdminReports'
-import { ArrowLeft, Play, Square } from '../icons'
+import { ArrowLeft, ChevronRight, Play, Square, Swords } from '../icons'
 
 type Request = { email: string; status: 'pending' | 'rejected'; created_at: string }
 type Member = { email: string; note: string | null; is_admin: boolean; created_at: string; last_sign_in_at: string | null; registered: boolean }
@@ -31,7 +31,7 @@ async function copy(text: string, done: string) {
  * - 新規登録の受付：受付中は登録した生徒を自動承認。停止中は「承認待ち」に入り、ここで手動承認
  * - メンバーの一覧・仮パスワード・利用停止
  */
-export function Admin({ me, words, onBack }: { me: string; words: Word[] | null; onBack: () => void }) {
+export function Admin({ me, words, onBack, onBattle }: { me: string; words: Word[] | null; onBack: () => void; onBattle: () => void }) {
   const [open, setOpen] = useState<boolean | null>(null)
   const [requests, setRequests] = useState<Request[] | null>(null)
   const [members, setMembers] = useState<Member[] | null>(null)
@@ -89,6 +89,15 @@ export function Admin({ me, words, onBack }: { me: string; words: Word[] | null;
           Supabase で supabase/members.sql を実行したか確認してください。
         </p>
       )}
+
+      <button className="battle-banner host" onClick={onBattle} disabled={!words}>
+        <Swords size={28} />
+        <span>
+          <b>単語バトル</b>
+          <small>範囲・時間を決めて開き、プロジェクターに途中経過と結果を出します</small>
+        </span>
+        <ChevronRight />
+      </button>
 
       {/* ---------- 新規登録の受付 ---------- */}
       <section className={`signup-panel ${open ? 'on' : 'off'}`}>

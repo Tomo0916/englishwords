@@ -1,0 +1,197 @@
+/** 単語バトル：サーバーとのやりとりと、問題・順位の計算 */
+import { displayName, isNickAccount } from './account'
+import { meaningText, pickDistractors, shuffle, supports } from './quiz'
+import { supabase } from './supabase'
+import type { Word } from './types'
+
+export type BattleKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
+export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
+
+export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
+  en2ja: { label: '意味を選ぶ', detail: '英単語 → 日本語を4択', pts: 10 },
+  listen: { label: '聞き取り', detail: '音声だけ → 意味を4択', pts: 15 },
+  ja2en: { label: '単語を選ぶ', detail: '日本語 → 英単語を4択', pts: 15 },
+  spell: { label: 'スペル', detail: '日本語 → 英単語を入力', pts: 30 },
+}
+export const ALL_KINDS = Object.keys(KIND_INFO) as BattleKind[]
+/** 3問連続正解ごとのボーナス */
+export const STREAK_BONUS = 5
+/** まちがえたあと、次の問題に進めるまでの時間 */
+export const PENALTY_MS = 1000
+
+export interface Player {
+  user_id: string
+  email: string
+  team: number
+  me: boolean
+  score: number | null
+  answered: number | null
+  correct: number | null
+  best_streak: number | null
+}
+
+export interface Battle {
+  id: string
+  status: 'ready' | 'run' | 'closed'
+  phase: Phase
+  mode: 'team' | 'solo'
+  teams: number
+  word_ids: number[]
+  kinds: BattleKind[]
+  sec: number
+  hide_last: boolean
+  title: string | null
+  start_at: string | null
+  end_at: string | null
+  now: string
+  hidden: boolean
+  players: Player[]
+  /** 受け取ったときの端末の時刻（サーバーとの時計のずれを直すため） */
+  at: number
+}
+
+export const TEAM_NAMES = ['レッド', 'ブルー', 'グリーン', 'イエロー', 'パープル', 'オレンジ']
+export const teamName = (t: number) => `${TEAM_NAMES[t] ?? t + 1}チーム`
+
+/** ランキングに出す名前（メールアドレスで登録した人は @ の前だけ） */
+export const playerName = (email: string) => (isNickAccount(email) ? displayName(email) : email.split('@')[0])
+
+/** サーバーの時刻で見た「いま」（ミリ秒） */
+export const serverNow = (b: Battle) => Date.parse(b.now) + (Date.now() - b.at)
+export function msLeft(b: Battle) {
+  return b.end_at ? Date.parse(b.end_at) - serverNow(b) : 0
+}
+export function msToStart(b: Battle) {
+  return b.start_at ? Date.parse(b.start_at) - serverNow(b) : 0
+}
+/** 手元の時計で今の段階を計算する（サーバーに聞き直さなくても、時間切れが分かる） */
+export function livePhase(b: Battle): Phase {
+  if (b.phase === 'closed' || b.phase === 'ready') return b.phase
+  if (msToStart(b) > 0) return 'countdown'
+  if (msLeft(b) > 0) return 'run'
+  return 'done'
+}
+/** 最後の1分を隠す時間帯か */
+export const isHiddenNow = (b: Battle) => b.hide_last && livePhase(b) === 'run' && msLeft(b) <= 60_000
+
+const stamp = (data: unknown): Battle | null => (data ? { ...(data as Omit<Battle, 'at'>), at: Date.now() } : null)
+
+async function call(fn: string, args?: Record<string, unknown>): Promise<Battle | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(error.message)
+  return stamp(data)
+}
+
+export const fetchCurrent = () => call('battle_current')
+export const fetchBattle = (id: string) => call('battle_get', { p_id: id })
+export const joinBattle = (id: string) => call('battle_join', { p_id: id })
+export const adminLatest = () => call('admin_battle_latest')
+export const adminStart = (id: string) => call('admin_battle_start', { p_id: id })
+export const adminFinish = (id: string) => call('admin_battle_finish', { p_id: id })
+export const adminMove = (id: string, user: string, team: number) => call('admin_battle_move', { p_id: id, p_user: user, p_team: team })
+export async function adminClose(id: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('admin_battle_close', { p_id: id })
+  if (error) throw new Error(error.message)
+}
+export async function adminCreate(o: { mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string }) {
+  if (!supabase) return null
+  const { data, error } = await supabase.rpc('admin_battle_create', {
+    p_mode: o.mode,
+    p_teams: o.teams,
+    p_ids: o.ids,
+    p_kinds: o.kinds,
+    p_sec: o.sec,
+    p_hide_last: o.hideLast,
+    p_title: o.title,
+  })
+  if (error) throw new Error(error.message)
+  return data as string
+}
+
+/** 答えを送る。通信に失敗したら少し待って送り直す（順番は保つ） */
+let queue: Promise<unknown> = Promise.resolve()
+export function sendAnswer(id: string, kind: BattleKind, correct: boolean): Promise<{ add: number; streak: number } | null> {
+  const p = queue.then(async () => {
+    if (!supabase) return null
+    for (let i = 0; i < 4; i++) {
+      const { data, error } = await supabase.rpc('battle_answer', { p_id: id, p_kind: kind, p_correct: correct })
+      if (!error) return data as { add: number; streak: number } | null
+      await new Promise((r) => setTimeout(r, 800 * (i + 1)))
+    }
+    return null
+  })
+  queue = p.catch(() => null)
+  return p
+}
+
+// ---------- 問題 ----------
+
+export interface BQuestion {
+  key: number
+  word: Word
+  kind: BattleKind
+  /** 4択の選択肢（スペルは空） */
+  options: string[]
+  answer: string
+}
+
+const canAsk = (w: Word, k: BattleKind) => (k === 'spell' ? supports(w, 'spell') : supports(w, 'en2ja'))
+
+/** 出題範囲から、終わりのない問題の列を作る（同じ語は一巡するまで出さない） */
+export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Word[]) {
+  let bag: Word[] = []
+  let key = 0
+  return function next(): BQuestion {
+    if (!bag.length) bag = shuffle(words)
+    const w = bag.pop()!
+    const ok = kinds.filter((k) => canAsk(w, k))
+    const kind = ok[Math.floor(Math.random() * ok.length)] ?? 'en2ja'
+    key++
+    if (kind === 'spell') return { key, word: w, kind, options: [], answer: w.word }
+    const toEn = kind === 'ja2en'
+    const keyOf = toEn ? (x: Word) => x.word : meaningText
+    const wrong = pickDistractors(w, pool, 3, keyOf).map(keyOf)
+    return { key, word: w, kind, options: shuffle([keyOf(w), ...wrong]), answer: keyOf(w) }
+  }
+}
+
+// ---------- 順位 ----------
+
+export interface Rank {
+  key: string
+  name: string
+  score: number
+  sub: string
+  team?: number
+  me?: boolean
+}
+
+/** 個人戦は点数順。チーム戦は「答えた人の平均点」順（人数の差が出ないように） */
+export function ranking(b: Battle): Rank[] {
+  if (b.mode === 'solo') {
+    return b.players
+      .map((p) => ({ key: p.user_id, name: playerName(p.email), score: p.score ?? 0, sub: p.answered != null ? `${p.correct}/${p.answered}問` : '', me: p.me }))
+      .sort((a, c) => c.score - a.score)
+  }
+  const out: Rank[] = []
+  for (let t = 0; t < b.teams; t++) {
+    const ms = b.players.filter((p) => p.team === t)
+    const active = ms.filter((p) => (p.answered ?? 0) > 0)
+    const base = active.length ? active : ms
+    const avg = base.length ? base.reduce((s, p) => s + (p.score ?? 0), 0) / base.length : 0
+    out.push({ key: `t${t}`, name: teamName(t), score: Math.round(avg * 10) / 10, sub: `${ms.length}人`, team: t, me: ms.some((p) => p.me) })
+  }
+  return out.sort((a, c) => c.score - a.score)
+}
+
+/** 同点は同じ順位 */
+export function places(rs: Rank[]) {
+  return rs.map((r, i) => 1 + rs.findIndex((x, j) => j <= i && x.score === r.score))
+}
+
+export const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}

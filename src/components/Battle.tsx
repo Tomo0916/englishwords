@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type Battle as B,
+  type BQuestion,
+  KIND_INFO,
+  PENALTY_MS,
+  STREAK_BONUS,
+  fetchBattle,
+  isHiddenNow,
+  joinBattle,
+  livePhase,
+  makeQuestionStream,
+  mmss,
+  msLeft,
+  msToStart,
+  places,
+  ranking,
+  sendAnswer,
+  teamName,
+} from '../battle'
+import { record } from '../progress'
+import { normalize, meaningText, posText } from '../quiz'
+import { playWord, prefetchWords, stopSpeaking } from '../speech'
+import type { Word } from '../types'
+import { ArrowLeft, Flame, Trophy, Volume2 } from '../icons'
+import { RankList } from './BattleParts'
+
+/** 生徒の画面：参加 → 待機 → カウントダウン → 問題 → 結果 */
+export function Battle({ id, words, onExit, onPractice }: { id: string; words: Word[]; onExit: () => void; onPractice: (ids: number[]) => void }) {
+  const [b, setB] = useState<B | null>(null)
+  const [err, setErr] = useState('')
+  const [, tick] = useState(0)
+  const [wrong, setWrong] = useState<number[]>([])
+  const byId = useMemo(() => new Map(words.map((w) => [w.id, w])), [words])
+
+  // 参加して、そのあとは数秒ごとに様子を聞く
+  const [final, setFinal] = useState(false)
+  const load = useCallback(async (first = false) => {
+    try {
+      const v = first ? await joinBattle(id) : await fetchBattle(id)
+      if (v) setB(v)
+      setErr('')
+    } catch (e) {
+      setErr(String((e as Error).message ?? e))
+    }
+  }, [id])
+  useEffect(() => {
+    void load(true)
+  }, [load])
+  const phase = b ? livePhase(b) : null
+  useEffect(() => {
+    if (!phase || phase === 'closed') return
+    // 終わったら、答えが全部届くのを待ってから最後に1回だけ聞く
+    if (phase === 'done') {
+      if (final) return
+      const t = setTimeout(() => void load().then(() => setFinal(true)), 3500)
+      return () => clearTimeout(t)
+    }
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(), phase === 'run' ? 3000 : 2000)
+    return () => clearInterval(t)
+  }, [phase, load, final])
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 250)
+    return () => clearInterval(t)
+  }, [])
+
+  const range = useMemo(() => (b ? b.word_ids.map((i) => byId.get(i)).filter((w): w is Word => !!w) : []), [b?.id, byId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 聞き取りがあるときは、音声を先に読み込んでおく
+  useEffect(() => {
+    if (b?.kinds.includes('listen') && range.length) void prefetchWords(range, ['w'])
+  }, [b?.kinds, range]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!b) return <div className="center">{err ? `参加できませんでした：${err}` : 'バトルに参加しています…'}</div>
+  const me = b.players.find((p) => p.me)
+
+  return (
+    <div className="battle">
+      <div className="battle-top">
+        <button
+          className="ghost"
+          onClick={() => {
+            if (phase !== 'run' || window.confirm('バトルをぬけますか？（ここまでの点数は残ります）')) {
+              stopSpeaking()
+              onExit()
+            }
+          }}
+        >
+          <ArrowLeft size={18} /> {phase === 'run' ? 'ぬける' : 'ホーム'}
+        </button>
+        <b>単語バトル{b.title ? `：${b.title}` : ''}</b>
+      </div>
+      {err && <p className="error fine">通信がうまくいっていません：{err}</p>}
+      {(phase === 'ready' || phase === 'countdown') && <Lobby b={b} />}
+      {phase === 'run' && range.length > 0 && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
+      {(phase === 'done' || phase === 'closed') && <Result b={b} final={final || phase === 'closed'} byId={byId} wrongIds={wrong} onPractice={onPractice} />}
+    </div>
+  )
+}
+
+function Lobby({ b }: { b: B }) {
+  const me = b.players.find((p) => p.me)
+  const phase = livePhase(b)
+  if (phase === 'countdown') {
+    return (
+      <div className="battle-count">
+        <span>まもなくスタート</span>
+        <b>{Math.max(1, Math.ceil(msToStart(b) / 1000))}</b>
+      </div>
+    )
+  }
+  return (
+    <div className="battle-lobby">
+      {b.mode === 'team' && me && <div className={`team-badge t${me.team}`}>あなたは {teamName(me.team)}</div>}
+      <p className="lobby-wait">先生がスタートするまで待っていてください</p>
+      <ul className="lobby-rules">
+        <li>
+          制限時間 <b>{mmss(b.sec * 1000)}</b>。時間内に、できるだけ多く正解しよう。
+        </li>
+        <li>
+          {b.kinds.map((k) => `${KIND_INFO[k].label} ${KIND_INFO[k].pts}点`).join('・')}
+        </li>
+        <li>3問続けて正解するたびに +{STREAK_BONUS}点。まちがえると1秒止まります。</li>
+        {b.mode === 'team' && <li>チームの順位は、メンバーの平均点で決まります。</li>}
+        {b.hide_last && b.sec > 90 && <li>最後の1分は順位がひみつになります。</li>}
+      </ul>
+      <p className="fine">参加者 {b.players.length}人</p>
+    </div>
+  )
+}
+
+function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: Word[]; myTeam: number; onWrong: (id: number) => void }) {
+  const kinds = b.kinds.join(',')
+  const next = useMemo(() => makeQuestionStream(range, kinds.split(',') as B['kinds'], pool), [range, kinds, pool])
+  const [q, setQ] = useState<BQuestion>(() => next())
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [score, setScore] = useState(() => b.players.find((p) => p.me)?.score ?? 0)
+  const [streak, setStreak] = useState(0)
+  const [pop, setPop] = useState<{ n: number; text: string } | null>(null)
+  const answered = chosen != null
+  const left = msLeft(b)
+
+  const goNext = useCallback(() => {
+    setChosen(null)
+    setQ(next())
+  }, [next])
+
+  const answer = (value: string, correct: boolean) => {
+    if (answered) return
+    setChosen(value)
+    void sendAnswer(b.id, q.kind, correct)
+    if (correct) {
+      const s = streak + 1
+      const add = KIND_INFO[q.kind].pts + (s % 3 === 0 ? STREAK_BONUS : 0)
+      setStreak(s)
+      setScore((x) => x + add)
+      setPop({ n: Date.now(), text: s % 3 === 0 ? `+${add}  ${s}連続！` : `+${add}` })
+      setTimeout(goNext, 450)
+    } else {
+      setStreak(0)
+      record(q.word.id, false) // まちがえた単語は「苦手」に入る
+      onWrong(q.word.id)
+      setTimeout(goNext, PENALTY_MS + 400)
+    }
+  }
+
+  // 聞き取りは、出たときに自動で流す
+  useEffect(() => {
+    if (q.kind === 'listen') void playWord(q.word, false)
+  }, [q])
+
+  const hidden = isHiddenNow(b)
+  const ranks = ranking(b)
+  const pl = places(ranks)
+  const mine = ranks.findIndex((r) => (b.mode === 'team' ? r.team === myTeam : r.me))
+
+  return (
+    <div className="battle-play">
+      <div className="battle-hud">
+        <div className={`hud-time ${left < 10_000 ? 'hurry' : ''}`}>{mmss(left)}</div>
+        <div className="hud-score">
+          <b>{score}</b>点
+        </div>
+        <div className={`hud-streak ${streak >= 2 ? 'hot' : ''}`}>
+          <Flame size={18} /> {streak}
+        </div>
+      </div>
+      <div className="hud-rank">
+        {hidden ? (
+          <span>最後の1分！ 順位はひみつ</span>
+        ) : mine >= 0 ? (
+          <span>
+            {b.mode === 'team' ? teamName(myTeam) : 'あなた'}は いま <b>{pl[mine]}位</b>（{ranks.length}
+            {b.mode === 'team' ? 'チーム' : '人'}中）
+          </span>
+        ) : null}
+      </div>
+      {pop && (
+        <div key={pop.n} className="score-pop">
+          {pop.text}
+        </div>
+      )}
+      <BattleQuestion key={q.key} q={q} chosen={chosen} onAnswer={answer} />
+    </div>
+  )
+}
+
+function BattleQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
+  const w = q.word
+  const answered = chosen != null
+  const [val, setVal] = useState('')
+
+  useEffect(() => {
+    if (q.kind === 'spell') return
+    const h = (e: KeyboardEvent) => {
+      const n = Number(e.key)
+      if (!answered && n >= 1 && n <= q.options.length) onAnswer(q.options[n - 1], q.options[n - 1] === q.answer)
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [answered, q, onAnswer])
+
+  return (
+    <div className="question battle-q">
+      <div className="kind-tag">
+        {KIND_INFO[q.kind].label} <span>{KIND_INFO[q.kind].pts}点</span>
+      </div>
+      <div className="prompt">
+        {q.kind === 'en2ja' && (
+          <div className="prompt-word" lang="en">
+            {w.word}
+          </div>
+        )}
+        {q.kind === 'listen' && (
+          <button className="listen-btn" onClick={() => void playWord(w, false)} aria-label="もう一度聞く">
+            <Volume2 size={40} />
+            <span>{answered ? w.word : 'タップでもう一度'}</span>
+          </button>
+        )}
+        {(q.kind === 'ja2en' || q.kind === 'spell') && (
+          <>
+            <div className="prompt-ja">{meaningText(w)}</div>
+            <div className="prompt-sub">
+              {posText(w)}
+              {q.kind === 'spell' && `・${w.word.length}文字・${w.word[0]}で始まる`}
+            </div>
+          </>
+        )}
+      </div>
+      {q.kind === 'spell' ? (
+        <form
+          className="spell"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!answered && val.trim()) onAnswer(val, normalize(val) === normalize(w.word))
+          }}
+        >
+          <label className={`spell-box ${answered ? (normalize(val) === normalize(w.word) ? 'right' : 'wrong') : ''}`}>
+            <input
+              autoFocus
+              value={val}
+              onChange={(e) => setVal(e.target.value)}
+              disabled={answered}
+              autoCapitalize="none"
+              inputMode="email" /* 英字のキーボードを出す */
+              enterKeyHint="done"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              lang="en"
+              aria-label="スペルを入力"
+              placeholder="スペルを入力"
+            />
+          </label>
+          {answered && normalize(val) !== normalize(w.word) && (
+            <p className="answer-line" lang="en">
+              正解：<b>{w.word}</b>
+            </p>
+          )}
+          {!answered && (
+            <div className="row">
+              <button type="button" className="ghost" onClick={() => onAnswer('', false)}>
+                パス
+              </button>
+              <button className="primary" disabled={!val.trim()}>
+                決定
+              </button>
+            </div>
+          )}
+        </form>
+      ) : (
+        <div className={`choices ${q.kind === 'ja2en' ? 'en' : ''}`}>
+          {q.options.map((o, i) => {
+            const cls = !answered ? '' : o === q.answer ? 'right' : o === chosen ? 'wrong' : 'dim'
+            return (
+              <button key={o + i} className={`choice ${cls}`} disabled={answered} onClick={() => onAnswer(o, o === q.answer)}>
+                <span className="key">{i + 1}</span>
+                <span lang={q.kind === 'ja2en' ? 'en' : 'ja'}>{o}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Result({ b, final, byId, wrongIds, onPractice }: { b: B; final: boolean; byId: Map<number, Word>; wrongIds: number[]; onPractice: (ids: number[]) => void }) {
+  const me = b.players.find((p) => p.me)
+  const ranks = ranking(b)
+  const pl = places(ranks)
+  const mine = ranks.findIndex((r) => (b.mode === 'team' ? r.team === me?.team : r.me))
+
+  if (!final) return <div className="battle-count small">集計中…</div>
+  return (
+    <div className="battle-result">
+      <div className="result-head">
+        <Trophy size={36} />
+        <b>結果発表</b>
+      </div>
+      {mine >= 0 && (
+        <div className="my-result">
+          {b.mode === 'team' ? teamName(me?.team ?? 0) : 'あなた'}は <b>{pl[mine]}位</b>
+          {me && (
+            <p className="fine">
+              あなたの点数 {me.score}点 ・ 正解 {me.correct}/{me.answered}問 ・ 最高 {me.best_streak}連続
+            </p>
+          )}
+        </div>
+      )}
+      <RankList b={b} />
+      {wrongIds.length > 0 && (
+        <section className="b-wrong">
+          <h3>まちがえた単語（{wrongIds.length}語）</h3>
+          <p className="fine">「苦手」に入れました。いま練習しておくと次のバトルで強くなれます。</p>
+          <ul>
+            {wrongIds.slice(0, 30).map((i) => {
+              const w = byId.get(i)!
+              return (
+                <li key={i}>
+                  <b lang="en">{w.word}</b> {meaningText(w)}
+                </li>
+              )
+            })}
+          </ul>
+          <button className="primary" onClick={() => onPractice(wrongIds)}>
+            まちがえた単語を練習する
+          </button>
+        </section>
+      )}
+    </div>
+  )
+}
+

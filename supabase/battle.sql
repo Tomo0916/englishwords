@@ -1,0 +1,225 @@
+-- 単語バトル（先生が開き、ログインしている生徒が参加して、時間内に点数をきそう）
+-- Supabase の SQL Editor に貼り付けて Run（何度実行しても大丈夫）。schema.sql と members.sql を先に実行しておくこと。
+-- テーブルは直接は読み書きできず、下の関数だけを通して使う。
+
+create table if not exists public.battles (
+  id uuid primary key default gen_random_uuid(),
+  status text not null default 'ready' check (status in ('ready', 'run', 'closed')),
+  mode text not null default 'team' check (mode in ('team', 'solo')),
+  teams int not null default 2 check (teams between 2 and 6),
+  word_ids int[] not null,
+  kinds text[] not null,
+  sec int not null check (sec between 30 and 1800),
+  hide_last boolean not null default true,
+  title text,
+  start_at timestamptz,
+  end_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.battles enable row level security;
+
+create table if not exists public.battle_players (
+  battle_id uuid not null references public.battles (id) on delete cascade,
+  user_id uuid not null,
+  email text not null,
+  team int not null default 0,
+  score int not null default 0,
+  answered int not null default 0,
+  correct int not null default 0,
+  streak int not null default 0,
+  best_streak int not null default 0,
+  joined_at timestamptz not null default now(),
+  primary key (battle_id, user_id)
+);
+alter table public.battle_players enable row level security;
+
+-- 問題の種類ごとの点数
+create or replace function public.battle_points(p_kind text)
+returns int language sql immutable as $$
+  select case p_kind when 'en2ja' then 10 when 'listen' then 15 when 'ja2en' then 15 when 'spell' then 30 else 0 end;
+$$;
+
+-- いまの段階：ready（参加受付）／countdown（開始前の数秒）／run／done（時間切れ）／closed
+create or replace function public.battle_phase(b public.battles)
+returns text language sql stable as $$
+  select case
+    when b.status = 'closed' then 'closed'
+    when b.status = 'ready' then 'ready'
+    when now() < b.start_at then 'countdown'
+    when now() < b.end_at then 'run'
+    else 'done' end;
+$$;
+
+-- バトルの中身＋参加者の一覧（最後の1分を隠す設定のときは、点数を隠す）
+create or replace function public.battle_view(p_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  b public.battles;
+  v_phase text;
+  v_hidden boolean;
+  v_me uuid := auth.uid();
+begin
+  select * into b from public.battles where id = p_id;
+  if not found then return null; end if;
+  v_phase := public.battle_phase(b);
+  v_hidden := b.hide_last and v_phase = 'run' and now() > b.end_at - interval '60 seconds';
+  return jsonb_build_object(
+    'id', b.id, 'status', b.status, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
+    'word_ids', to_jsonb(b.word_ids), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
+    'start_at', b.start_at, 'end_at', b.end_at, 'now', now(), 'hidden', v_hidden,
+    'players', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', p.user_id, 'email', p.email, 'team', p.team, 'me', p.user_id = v_me,
+        'score', case when v_hidden and p.user_id <> v_me then null else p.score end,
+        'answered', case when v_hidden and p.user_id <> v_me then null else p.answered end,
+        'correct', case when v_hidden and p.user_id <> v_me then null else p.correct end,
+        'best_streak', case when v_hidden and p.user_id <> v_me then null else p.best_streak end
+      ) order by p.joined_at)
+      from public.battle_players p where p.battle_id = b.id), '[]'::jsonb)
+  );
+end $$;
+
+-- 生徒：いま開かれているバトル（3時間以内に作られ、終わっていないもの）
+create or replace function public.battle_current()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select id into v_id from public.battles
+  where status <> 'closed' and created_at > now() - interval '3 hours'
+  order by created_at desc limit 1;
+  if v_id is null then return null; end if;
+  return public.battle_view(v_id);
+end $$;
+
+create or replace function public.battle_get(p_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  return public.battle_view(p_id);
+end $$;
+
+-- 生徒：参加する（チーム戦なら、人数のいちばん少ないチームに入る）
+create or replace function public.battle_join(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  b public.battles;
+  v_team int := 0;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into b from public.battles where id = p_id for update;
+  if not found or b.status = 'closed' then raise exception 'このバトルは終わりました'; end if;
+  if not exists (select 1 from public.battle_players where battle_id = p_id and user_id = auth.uid()) then
+    if b.mode = 'team' then
+      select t into v_team from generate_series(0, b.teams - 1) t
+      order by (select count(*) from public.battle_players p where p.battle_id = p_id and p.team = t), t
+      limit 1;
+    end if;
+    insert into public.battle_players (battle_id, user_id, email, team)
+    values (p_id, auth.uid(), lower(auth.jwt() ->> 'email'), v_team);
+  end if;
+  return public.battle_view(p_id);
+end $$;
+
+-- 生徒：1問答えるごとに呼ぶ。点数はサーバーで計算する（3問連続正解ごとに +5）
+create or replace function public.battle_answer(p_id uuid, p_kind text, p_correct boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  b public.battles;
+  p public.battle_players;
+  v_add int := 0;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into b from public.battles where id = p_id;
+  -- 通信の遅れを考えて、終了後3秒までは受け付ける
+  if not found or b.status <> 'run' or now() < b.start_at or now() > b.end_at + interval '3 seconds' then
+    return null;
+  end if;
+  if not (p_kind = any (b.kinds)) then return null; end if;
+  select * into p from public.battle_players where battle_id = p_id and user_id = auth.uid() for update;
+  if not found then return null; end if;
+  if p_correct then
+    p.streak := p.streak + 1;
+    v_add := public.battle_points(p_kind) + case when p.streak % 3 = 0 then 5 else 0 end;
+  else
+    p.streak := 0;
+  end if;
+  update public.battle_players set
+    score = score + v_add,
+    answered = answered + 1,
+    correct = correct + case when p_correct then 1 else 0 end,
+    streak = p.streak,
+    best_streak = greatest(best_streak, p.streak)
+  where battle_id = p_id and user_id = auth.uid();
+  return jsonb_build_object('add', v_add, 'streak', p.streak);
+end $$;
+
+-- ---------- 講師用 ----------
+create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  if coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
+  update public.battles set status = 'closed' where status <> 'closed';
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title)
+  values (p_mode, p_teams, p_ids, p_kinds, p_sec, p_hide_last, p_title)
+  returning id into v_id;
+  -- 古いバトル（30日より前）は消す
+  delete from public.battles where created_at < now() - interval '30 days';
+  return v_id;
+end $$;
+
+-- スタート（5秒のカウントダウンのあと始まる）
+create or replace function public.admin_battle_start(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  update public.battles
+  set status = 'run', start_at = now() + interval '5 seconds', end_at = now() + interval '5 seconds' + make_interval(secs => sec)
+  where id = p_id and status = 'ready';
+  return public.battle_view(p_id);
+end $$;
+
+-- 時間切れを待たずに終える
+create or replace function public.admin_battle_finish(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  update public.battles set end_at = least(end_at, now()) where id = p_id and status = 'run';
+  return public.battle_view(p_id);
+end $$;
+
+-- チームを変える
+create or replace function public.admin_battle_move(p_id uuid, p_user uuid, p_team int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  update public.battle_players set team = p_team where battle_id = p_id and user_id = p_user;
+  return public.battle_view(p_id);
+end $$;
+
+-- 閉じる（生徒のホームからバトルの案内が消える）
+create or replace function public.admin_battle_close(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  update public.battles set status = 'closed' where id = p_id;
+end $$;
+
+-- 講師：いちばん新しいバトル（閉じたものも含む）
+create or replace function public.admin_battle_latest()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  select id into v_id from public.battles where status <> 'closed' order by created_at desc limit 1;
+  if v_id is null then return null; end if;
+  return public.battle_view(v_id);
+end $$;
+
+revoke all on function public.battle_view(uuid) from public, anon, authenticated;
+revoke all on function public.battle_phase(public.battles) from public, anon;

@@ -9,6 +9,9 @@ import { ChangePassword } from './components/ChangePassword'
 import { Quiz } from './components/Quiz'
 import { Result } from './components/Result'
 import { WordList } from './components/WordList'
+import { Battle } from './components/Battle'
+import { BattleHost } from './components/BattleHost'
+import { BattleBanner } from './components/BattleParts'
 import { loadWords } from './data'
 import { resetAll, sync } from './progress'
 import { setVocab, shuffle, supports } from './quiz'
@@ -66,6 +69,8 @@ type View =
   | { kind: 'settings' }
   | { kind: 'admin' }
   | { kind: 'news' }
+  | { kind: 'battle'; id: string }
+  | { kind: 'battleHost' }
 
 const ALL_MODES: Mode[] = ['en2ja', 'ja2en', 'cloze', 'order', 'spell', 'forms']
 
@@ -190,7 +195,7 @@ export default function App() {
 
   return (
     <div className="app">
-      {view.kind !== 'quiz' && (
+      {view.kind !== 'quiz' && view.kind !== 'battle' && view.kind !== 'battleHost' && (
         <header className="topbar">
           <button className="brand" onClick={() => setView({ kind: 'home' })}>
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={28} height={28} />
@@ -214,7 +219,12 @@ export default function App() {
       <main>
         {error && <p className="error">単語データを読み込めませんでした：{error}</p>}
         {!words && !error && <div className="center">単語データを読み込み中…</div>}
+        {words && view.kind === 'home' && supabase && <BattleBanner onOpen={(id) => setView({ kind: 'battle', id })} />}
         {words && view.kind === 'home' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
+        {words && view.kind === 'battle' && (
+          <Battle id={view.id} words={words} onExit={() => setView({ kind: 'home' })} onPractice={(ids) => start({ mode: 'en2ja', ids })} />
+        )}
+        {words && view.kind === 'battleHost' && <BattleHost words={words} onBack={() => setView({ kind: 'admin' })} />}
         {words && view.kind === 'quiz' && (
           <Quiz
             questions={view.questions}
@@ -228,7 +238,7 @@ export default function App() {
         )}
         {words && view.kind === 'list' && <WordList words={words} round={view.round} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'news' && <News admin={!!member?.admin} onBack={() => setView({ kind: 'home' })} />}
-        {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
+        {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBattle={() => setView({ kind: 'battleHost' })} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
         {view.kind === 'settings' && (
           <div className="settings">
             <h2>設定</h2>
