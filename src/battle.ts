@@ -40,6 +40,8 @@ export interface Player {
   answered: number | null
   correct: number | null
   best_streak: number | null
+  avatar?: string | null
+  title?: string | null
 }
 
 export interface Battle {
@@ -103,6 +105,10 @@ export const adminLatest = () => call('admin_battle_latest')
 export const adminStart = (id: string) => call('admin_battle_start', { p_id: id })
 export const adminFinish = (id: string) => call('admin_battle_finish', { p_id: id })
 export const adminMove = (id: string, user: string, team: number) => call('admin_battle_move', { p_id: id, p_user: user, p_team: team })
+export async function adminAwards(id: string, list: { key: string; userId: string }[]) {
+  if (!supabase || !list.length) return
+  await supabase.rpc('admin_battle_awards', { p_id: id, p_awards: list.map((a) => ({ key: a.key, user_id: a.userId })) })
+}
 export async function adminClose(id: string) {
   if (!supabase) return
   const { error } = await supabase.rpc('admin_battle_close', { p_id: id })
@@ -190,6 +196,7 @@ export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Wor
 
 export interface Rank {
   key: string
+  avatar?: string | null
   name: string
   score: number
   sub: string
@@ -201,7 +208,7 @@ export interface Rank {
 export function ranking(b: Battle): Rank[] {
   if (b.mode === 'solo') {
     return b.players
-      .map((p) => ({ key: p.user_id, name: playerName(p.email), score: p.score ?? 0, sub: p.answered != null ? `${p.correct}/${p.answered}問` : '', me: p.me }))
+      .map((p) => ({ key: p.user_id, avatar: p.avatar, name: playerName(p.email), score: p.score ?? 0, sub: p.answered != null ? `${p.correct}/${p.answered}問` : '', me: p.me }))
       .sort((a, c) => c.score - a.score)
   }
   const out: Rank[] = []
@@ -229,6 +236,7 @@ export const mmss = (ms: number) => {
 
 export interface Award {
   key: string
+  avatar?: string | null
   title: string
   desc: string
   name: string
@@ -249,7 +257,7 @@ export function awards(b: Battle): Award[] {
     const pick = cand.find((p) => (count.get(p.user_id) ?? 0) < 2) ?? cand[0]
     if (!pick) return
     count.set(pick.user_id, (count.get(pick.user_id) ?? 0) + 1)
-    out.push({ key, title, desc, name: playerName(pick.email), userId: pick.user_id, value: show(pick), me: pick.me, team: pick.team })
+    out.push({ key, avatar: pick.avatar, title, desc, name: playerName(pick.email), userId: pick.user_id, value: show(pick), me: pick.me, team: pick.team })
   }
   give('mvp', 'MVP', 'いちばん多く点を取った人', (p) => p.score ?? 0, (p) => `${p.score}点`)
   give('correct', '正解王', 'いちばん多く正解した人', (p) => p.correct ?? 0, (p) => `${p.correct}問正解`)

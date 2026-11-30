@@ -471,3 +471,28 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .awards.big .award-value { font-size: 1.2rem; }
 @keyframes award-in { from { opacity: 0; transform: translateY(16px) scale(0.92); } to { opacity: 1; transform: none; } }
 @media (prefers-color-scheme: dark) { .award.mvp { background: linear-gradient(160deg, #4a3d10, var(--surface) 60%); } }
+
+/* ---------- アバター ---------- */
+.av { display: inline-block; vertical-align: middle; image-rendering: pixelated; flex: none; }
+.me-btn { margin-left: auto; margin-right: 6px; padding: 4px 6px; }
+.topbar .me-btn ~ .teacher-btn, .topbar .me-btn ~ .news-btn { margin-left: 0; }
+.avatar-page section { margin-bottom: 10px; }
+.me-card { display: flex; gap: 18px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.me-card > div { display: grid; gap: 6px; flex: 1; }
+.me-card select { padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 1rem; }
+.trophy-count { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; color: #b8860b; }
+.av-grid { display: grid; grid-template-columns: repeat(16, 1fr); width: min(100%, 352px); aspect-ratio: 1; margin: 12px auto; border: 1px solid var(--line); touch-action: none; user-select: none; background-image: linear-gradient(45deg, var(--surface-2) 25%, transparent 25%, transparent 75%, var(--surface-2) 75%), linear-gradient(45deg, var(--surface-2) 25%, transparent 25%, transparent 75%, var(--surface-2) 75%); background-size: 22px 22px; background-position: 0 0, 11px 11px; }
+.av-grid span { outline: 1px solid rgb(128 128 128 / 0.15); }
+.av-palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.av-palette button, .av-any { width: 32px; height: 32px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; color: #fff; padding: 0; }
+.av-palette button.on { outline: 3px solid var(--accent); outline-offset: 1px; }
+.av-palette button:disabled { opacity: 0.45; }
+.av-any { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.av-any input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.save-msg { text-align: center; }
+.award-tally { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.award-tally li { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.lobby-me { display: grid; justify-items: center; gap: 6px; }
+.title-tag { padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.8rem; font-weight: 700; }
+.rank-list .name { display: flex; align-items: center; gap: 8px; }
+.host-team button, .host-names li { display: inline-flex; align-items: center; gap: 6px; }
