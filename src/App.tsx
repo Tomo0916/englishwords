@@ -14,6 +14,7 @@ import { MathHome } from './components/MathHome'
 import { SocialHome } from './components/SocialHome'
 import { RoomPage } from './components/RoomPage'
 import { HomeworkCard } from './components/Homework'
+import { DailyCard } from './components/Daily'
 import { Records } from './components/Records'
 import { type Assignment, logActivity, setCurrentAssignment, flushActivity } from './activity'
 import type { CalcKind } from './math/calc'
@@ -279,6 +280,7 @@ export default function App() {
         {error && <p className="error">単語データを読み込めませんでした：{error}</p>}
         {!words && !error && <div className="center">単語データを読み込み中…</div>}
         {words && view.kind === 'home' && supabase && <BattleBanner onOpen={(id) => setView({ kind: 'battle', id })} />}
+        {view.kind === 'home' && <DailyCard words={words} />}
         {view.kind === 'home' && (
           <div className="subject-tabs" role="tablist">
             {(['english', 'math', 'social'] as const).map((sub) => (
