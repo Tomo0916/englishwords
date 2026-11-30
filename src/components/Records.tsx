@@ -15,6 +15,7 @@ import {
 } from '../activity'
 import { KIND_INFO, playerName, teamName } from '../battle'
 import { CALC_INFO, CALC_KINDS } from '../math/calc'
+import { CHOICE_INFO, CHOICE_KINDS } from '../math/more'
 import { MODE_LABEL } from '../quiz'
 import { GEO_INFO, REGIONS } from '../social/geo'
 import { AWARD_NAME } from '../avatar/profile'
@@ -30,6 +31,7 @@ export function kindName(kind: string) {
     (KIND_INFO as Record<string, { label: string }>)[kind]?.label ??
     (MODE_LABEL as Record<string, string>)[kind] ??
     (CALC_INFO as Record<string, { label: string }>)[kind]?.label ??
+    (CHOICE_INFO as Record<string, { label: string }>)[kind]?.label ??
     (kind === 'geo' ? '日本地理' : undefined) ??
     UNITS.find((u) => u.id === kind)?.label ??
     (kind.startsWith('check:') ? `確認テスト（${UNITS.find((u) => u.id === kind.slice(6))?.label ?? kind.slice(6)}）` : kind)
@@ -183,7 +185,9 @@ function HomeworkTab({ words }: { words: Word[] }) {
     subject === 'english'
       ? `英語 ROUND ${round}「${MODE_LABEL[mode]}」`
       : subject === 'math'
-        ? `数学「${CALC_INFO[calc as keyof typeof CALC_INFO]?.label}」20問`
+        ? (CHOICE_KINDS as string[]).includes(calc)
+          ? `数学「${CHOICE_INFO[calc as keyof typeof CHOICE_INFO].label}」10問`
+          : `数学「${CALC_INFO[calc as keyof typeof CALC_INFO]?.label}」20問`
         : subject === 'social' && socialMode === 'geo'
           ? `社会 日本地理（${regions.map((r) => REGIONS.find((x) => x.key === r)?.label.replace('地方', '')).join('・')}）`
           : `${SUBJECT_NAME[subject]}「${UNITS.find((u) => u.id === unit)?.label ?? ''}」`
@@ -228,9 +232,9 @@ function HomeworkTab({ words }: { words: Word[] }) {
       )}
       {subject === 'math' && (
         <div className="seg wrap">
-          {CALC_KINDS.map((k) => (
+          {[...CALC_KINDS.map((k) => [k, CALC_INFO[k].label]), ...CHOICE_KINDS.map((k) => [k, CHOICE_INFO[k].label])].map(([k, l]) => (
             <button key={k} className={calc === k ? 'on' : ''} onClick={() => setCalc(k)}>
-              {CALC_INFO[k].label}
+              {l}
             </button>
           ))}
         </div>

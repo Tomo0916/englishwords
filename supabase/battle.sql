@@ -96,6 +96,7 @@ returns int language sql immutable as $$
     when 'en2ja' then 10 when 'listen' then 15 when 'ja2en' then 15 when 'spell' then 30
     -- 数学（計算）
     when 'kuku' then 10 when 'addsub' then 15 when 'muldiv' then 20 when 'signed' then 20
+    when 'eq' then 20 when 'frac' then 20 when 'expr' then 20 when 'prob' then 25
     -- 数学（証明）
     when 'pcond' then 20 when 'preason' then 20 when 'pcorr' then 15
     -- 社会（日本地理）

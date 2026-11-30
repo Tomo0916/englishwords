@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { logActivity } from '../activity'
+import { CHOICE_INFO, CHOICE_KINDS, type ChoiceKind, type ChoiceQ, makeChoice } from '../math/more'
+import { texHtml } from '../math/tex'
+import { Check, X } from '../icons'
 import { CALC_INFO, CALC_KINDS, type CalcKind, type CalcQ, makeCalc, parseAnswer } from '../math/calc'
 import { ArrowLeft, Calculator, ExternalLink, Triangle } from '../icons'
 import { NumPad } from './NumPad'
@@ -20,16 +23,18 @@ const bestKey = (kind: CalcKind, dan?: number) => (dan ? `${kind}:${dan}` : kind
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}秒`
 
 /** 数学のホーム：計算トレーニングと、単元（図形の証明はいまは別のアプリ） */
-export function MathHome({ launch, onLaunched }: { launch?: { calc?: CalcKind; n: number } | null; onLaunched?: () => void }) {
+export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; n: number } | null; onLaunched?: () => void }) {
   const [drill, setDrill] = useState<{ kind: CalcKind; dan?: number } | null>(null)
+  const [choice, setChoice] = useState<ChoiceKind | null>(null)
   // 宿題から来たら、すぐに始める
   useEffect(() => {
-    if (launch?.calc) {
-      setDrill({ kind: launch.calc })
-      onLaunched?.()
-    }
+    if (!launch?.calc) return
+    if ((CHOICE_KINDS as string[]).includes(launch.calc)) setChoice(launch.calc as ChoiceKind)
+    else setDrill({ kind: launch.calc as CalcKind })
+    onLaunched?.()
   }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [best, setBest] = useState<Best>(loadBest)
+  if (choice) return <ChoiceDrill kind={choice} onExit={() => setChoice(null)} />
   if (drill)
     return (
       <Drill
@@ -71,6 +76,21 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: CalcKind; n
             ))}
           </div>
         </details>
+      </section>
+
+      <section className="subject-section">
+        <h3>
+          <Calculator size={18} /> 4択トレーニング（10問）
+        </h3>
+        <div className="drill-grid">
+          {CHOICE_KINDS.map((k) => (
+            <button key={k} className="drill-card" onClick={() => setChoice(k)}>
+              <span className="grade">{CHOICE_INFO[k].grade}</span>
+              <b>{CHOICE_INFO[k].label}</b>
+              <small>{CHOICE_INFO[k].detail}</small>
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="subject-section">
@@ -192,7 +212,7 @@ function Drill({ kind, dan, onDone }: { kind: CalcKind; dan?: number; onDone: ()
         <i style={{ width: `${(n / COUNT) * 100}%` }} />
       </div>
       <CalcPrompt q={q} val={val} shown={shown} />
-      <NumPad value={val} onChange={setVal} onSubmit={submit} minus={kind === 'signed'} disabled={!!shown} />
+      <NumPad value={val} onChange={setVal} onSubmit={submit} minus={kind === 'signed' || kind === 'eq'} disabled={!!shown} />
     </div>
   )
 }
@@ -201,9 +221,108 @@ function Drill({ kind, dan, onDone }: { kind: CalcKind; dan?: number; onDone: ()
 export function CalcPrompt({ q, val, shown, hideNote = false }: { q: CalcQ; val: string; shown: null | 'right' | 'wrong'; hideNote?: boolean }) {
   return (
     <div className={`calc-prompt ${shown ?? ''}`}>
-      <span className="expr">{q.text} =</span>
+      {q.ask ? (
+        <>
+          <span className="expr eq">{q.text}</span>
+          <span className="ask">{q.ask}</span>
+        </>
+      ) : (
+        <span className="expr">{q.text} =</span>
+      )}
       <span className="ans">{val || ' '}</span>
       {shown === 'wrong' && !hideNote && <span className="calc-note">もう一度！</span>}
+    </div>
+  )
+}
+
+/** 4択の計算トレーニング（分数・文字式・確率）10問 */
+function ChoiceDrill({ kind, onExit }: { kind: ChoiceKind; onExit: () => void }) {
+  const make = () => Array.from({ length: 10 }, () => makeChoice(kind))
+  const [qs, setQs] = useState<ChoiceQ[]>(make)
+  const [i, setI] = useState(0)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [right, setRight] = useState(0)
+  const logged = useRef(false)
+  if (i >= qs.length) {
+    if (!logged.current) {
+      logged.current = true
+      logActivity('math', kind, right, qs.length)
+    }
+    return (
+      <div className="drill-result">
+        <h2>{CHOICE_INFO[kind].label}</h2>
+        <div className="big-time">
+          {right} / {qs.length}
+        </div>
+        <div className="row">
+          <button className="ghost" onClick={onExit}>
+            もどる
+          </button>
+          <button
+            className="primary"
+            onClick={() => {
+              setQs(make())
+              setI(0)
+              setRight(0)
+              setChosen(null)
+              logged.current = false
+            }}
+          >
+            もう一回
+          </button>
+        </div>
+      </div>
+    )
+  }
+  const q = qs[i]
+  const answered = chosen != null
+  return (
+    <div className="drill">
+      <div className="battle-top">
+        <button className="ghost" onClick={onExit}>
+          <ArrowLeft size={18} /> やめる
+        </button>
+        <b>{CHOICE_INFO[kind].label}</b>
+        <span className="fine">
+          {i + 1}/{qs.length}
+        </span>
+      </div>
+      <ChoiceView q={q} chosen={chosen} onAnswer={(c) => (setChosen(c), c === q.answer && setRight((r) => r + 1))} />
+      {answered && (
+        <button
+          className="primary big-btn"
+          onClick={() => {
+            setChosen(null)
+            setI(i + 1)
+          }}
+        >
+          次へ
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** 4択の数学の問題（練習・バトル・確認テストで共通） */
+export function ChoiceView({ q, chosen, onAnswer }: { q: ChoiceQ; chosen: string | null; onAnswer: (c: string) => void }) {
+  const answered = chosen != null
+  return (
+    <div className="question geo-q">
+      <p className="proof-prompt big" dangerouslySetInnerHTML={{ __html: texHtml(q.prompt) }} />
+      <div className="choices">
+        {q.choices.map((c, k) => {
+          const cls = !answered ? '' : c === q.answer ? 'right' : c === chosen ? 'wrong' : 'dim'
+          return (
+            <button key={c} className={`choice ${cls}`} disabled={answered} onClick={() => onAnswer(c)}>
+              <span className="key">{k + 1}</span>
+              <span className="tex-choice" dangerouslySetInnerHTML={{ __html: texHtml(c) }} />
+              {answered && c === q.answer && <Check size={18} />}
+              {answered && c === chosen && c !== q.answer && <X size={18} />}
+            </button>
+          )
+        })}
+      </div>
+      {answered && chosen !== q.answer && q.note && <p className="fine proof-explain">{q.note}</p>}
     </div>
   )
 }

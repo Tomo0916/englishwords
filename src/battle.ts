@@ -4,13 +4,14 @@ import { meaningText, pickDistractors, shuffle, supports } from './quiz'
 import { supabase } from './supabase'
 import type { Word } from './types'
 import { type CalcKind, type CalcQ, makeCalc } from './math/calc'
+import { type ChoiceKind, type ChoiceQ, makeChoice } from './math/more'
 import { type ProofKind, type ProofQ, makeProof } from './math/proof'
 import { type GeoKind, type GeoQ, REGIONS, makeGeo } from './social/geo'
 import { type UnitQ, makeUnitQ } from './subjects/units'
 
 export type Subject = 'english' | 'math' | 'social' | 'science' | 'japanese'
 export type EnglishKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
-export type BattleKind = EnglishKind | CalcKind | ProofKind | GeoKind | 'qa'
+export type BattleKind = EnglishKind | CalcKind | ChoiceKind | ProofKind | GeoKind | 'qa'
 export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
 
 export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
@@ -22,6 +23,10 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   addsub: { label: 'たし算・ひき算', detail: '2けたの暗算', pts: 15 },
   muldiv: { label: 'かけ算・わり算', detail: '2けた×1けた、わり算', pts: 20 },
   signed: { label: '正負の数', detail: '中1・負の数の計算', pts: 20 },
+  eq: { label: '1次方程式', detail: '中1・x の値', pts: 20 },
+  frac: { label: '分数の計算', detail: '4択', pts: 20 },
+  expr: { label: '文字式', detail: '中1・4択', pts: 20 },
+  prob: { label: '確率', detail: '中2・4択', pts: 25 },
   pcond: { label: '合同条件えらび', detail: '中2・図を見て合同条件を選ぶ', pts: 20 },
   preason: { label: '理由あて', detail: '中2・等しい理由を選ぶ', pts: 20 },
   pcorr: { label: '対応する頂点', detail: '中2・合同な三角形の対応', pts: 15 },
@@ -32,7 +37,7 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
 }
 export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
   english: ['en2ja', 'listen', 'ja2en', 'spell'],
-  math: ['kuku', 'addsub', 'muldiv', 'signed', 'pcond', 'preason', 'pcorr'],
+  math: ['kuku', 'addsub', 'muldiv', 'signed', 'eq', 'frac', 'expr', 'prob', 'pcond', 'preason', 'pcorr'],
   social: ['gpref', 'gcap', 'gfact', 'qa'],
   science: ['qa'],
   japanese: ['qa'],
@@ -211,6 +216,8 @@ export interface BQuestion {
   calc?: CalcQ
   /** 数学（証明）の問題 */
   proof?: ProofQ
+  /** 数学（4択：分数・文字式・確率） */
+  mathq?: ChoiceQ
   /** 社会（地理）の問題 */
   geo?: GeoQ
   /** 一問一答 */
@@ -238,6 +245,10 @@ export function makeMathStream(kinds: BattleKind[]) {
       last = proof.key
       const right = proof.choices.find((c) => c.correct)!
       return { key, kind, proof, options: proof.choices.map((c) => c.label), answer: right.label }
+    }
+    if (kind === 'frac' || kind === 'expr' || kind === 'prob') {
+      const mq = makeChoice(kind)
+      return { key, kind, mathq: mq, options: mq.choices, answer: mq.answer }
     }
     const calc = makeCalc(kind as CalcKind)
     return { key, kind, calc, options: [], answer: String(calc.answer) }
