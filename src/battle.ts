@@ -6,10 +6,11 @@ import type { Word } from './types'
 import { type CalcKind, type CalcQ, makeCalc } from './math/calc'
 import { type ProofKind, type ProofQ, makeProof } from './math/proof'
 import { type GeoKind, type GeoQ, REGIONS, makeGeo } from './social/geo'
+import { type UnitQ, makeUnitQ } from './subjects/units'
 
-export type Subject = 'english' | 'math' | 'social'
+export type Subject = 'english' | 'math' | 'social' | 'science' | 'japanese'
 export type EnglishKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
-export type BattleKind = EnglishKind | CalcKind | ProofKind | GeoKind
+export type BattleKind = EnglishKind | CalcKind | ProofKind | GeoKind | 'qa'
 export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
 
 export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
@@ -27,13 +28,16 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   gpref: { label: '県名あて', detail: '地図の赤い県の名前', pts: 15 },
   gcap: { label: '県庁所在地', detail: '県名から県庁所在地', pts: 15 },
   gfact: { label: '地域の特色', detail: '自然・産業・文化の一問一答', pts: 20 },
+  qa: { label: '一問一答', detail: '選んだ単元から', pts: 15 },
 }
 export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
   english: ['en2ja', 'listen', 'ja2en', 'spell'],
   math: ['kuku', 'addsub', 'muldiv', 'signed', 'pcond', 'preason', 'pcorr'],
-  social: ['gpref', 'gcap', 'gfact'],
+  social: ['gpref', 'gcap', 'gfact', 'qa'],
+  science: ['qa'],
+  japanese: ['qa'],
 }
-export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学', social: '社会' }
+export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学', social: '社会', science: '理科', japanese: '国語' }
 export const ALL_KINDS = SUBJECT_KINDS.english
 /** 3問連続正解ごとのボーナス */
 export const STREAK_BONUS = 5
@@ -73,6 +77,8 @@ export interface Battle {
   mode: 'team' | 'solo'
   teams: number
   word_ids: number[]
+  /** 一問一答の単元 */
+  units?: string[]
   kinds: BattleKind[]
   sec: number
   hide_last: boolean
@@ -140,8 +146,8 @@ export async function adminClose(id: string) {
 export const roomJoin = (code: string) => call('room_join', { p_code: code })
 export const roomStart = (id: string) => call('room_start', { p_id: id })
 export const roomMine = () => call('room_mine')
-export const roomCreate = (o: { subject: Subject; kinds: BattleKind[]; ids: number[]; sec: number; title: string }) =>
-  call('room_create', { p_subject: o.subject, p_kinds: o.kinds, p_ids: o.ids, p_sec: o.sec, p_title: o.title })
+export const roomCreate = (o: { subject: Subject; kinds: BattleKind[]; ids: number[]; sec: number; title: string; units?: string[] }) =>
+  call('room_create', { p_subject: o.subject, p_kinds: o.kinds, p_ids: o.ids, p_sec: o.sec, p_title: o.title, p_units: o.units ?? [] })
 export async function roomClose(id: string) {
   if (!supabase) return
   await supabase.rpc('room_close', { p_id: id })
@@ -150,7 +156,7 @@ export async function adminFinalize(id: string) {
   if (!supabase) return
   await supabase.rpc('admin_battle_finalize', { p_id: id })
 }
-export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string; fun: boolean; handicap: boolean }) {
+export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string; fun: boolean; handicap: boolean; units?: string[] }) {
   if (!supabase) return null
   const { data, error } = await supabase.rpc('admin_battle_create', {
     p_mode: o.mode,
@@ -163,6 +169,7 @@ export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; 
     p_subject: o.subject,
     p_fun: o.fun,
     p_handicap: o.handicap,
+    p_units: o.units ?? [],
   })
   if (error) throw new Error(error.message)
   return data as string
@@ -206,6 +213,8 @@ export interface BQuestion {
   proof?: ProofQ
   /** 社会（地理）の問題 */
   geo?: GeoQ
+  /** 一問一答 */
+  unitq?: UnitQ
   /** 4択の選択肢（スペル・計算は空） */
   options: string[]
   answer: string
@@ -254,12 +263,22 @@ export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Wor
 }
 
 /** 社会（地理）の問題の列。地方はバトルの word_ids に番号（REGIONS の順）で入れてある */
-export function makeSocialStream(kinds: BattleKind[], regionIdx: number[]) {
+export function makeSocialStream(kinds: BattleKind[], regionIdx: number[], units: string[] = []) {
   let key = 0
-  const ks = kinds.filter((k): k is GeoKind => SUBJECT_KINDS.social.includes(k))
+  const ks = kinds.filter((k): k is GeoKind => k !== 'qa' && SUBJECT_KINDS.social.includes(k))
   const regions = regionIdx.map((i) => REGIONS[i]?.key).filter(Boolean)
   const recent: string[] = []
+  const useQa = kinds.includes('qa') && units.length > 0
   return function next(): BQuestion {
+    // 一問一答と地理をまぜる（地理の種類がなければ一問一答だけ）
+    if (useQa && (!ks.length || !regions.length || Math.random() < 1 / (ks.length + 1))) {
+      let u = makeUnitQ(units)
+      for (let i = 0; i < 8 && recent.includes(u.key); i++) u = makeUnitQ(units)
+      recent.push(u.key)
+      if (recent.length > 8) recent.shift()
+      key++
+      return { key, kind: 'qa', unitq: u, options: u.choices, answer: u.answer }
+    }
     let geo = makeGeo(ks[Math.floor(Math.random() * ks.length)] ?? 'gpref', regions)
     for (let i = 0; i < 8 && recent.includes(geo.key); i++) geo = makeGeo(ks[Math.floor(Math.random() * ks.length)] ?? 'gpref', regions)
     recent.push(geo.key)

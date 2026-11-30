@@ -4,19 +4,27 @@
  */
 import { shuffle } from '../quiz'
 
-export type RegionKey = 'chushikoku' | 'kinki' | 'chubu' | 'kanto'
+export type RegionKey = 'hokkaido' | 'tohoku' | 'kanto' | 'chubu' | 'kinki' | 'chushikoku' | 'kyushu'
 export interface Region {
   key: RegionKey
   label: string
   /** 地図で見せる範囲（viewBox） */
   view: string
 }
+// 並びは、すでに保存されたバトル（地方の番号）と合わせるため、前の4つを先にする
 export const REGIONS: Region[] = [
   { key: 'chushikoku', label: '中国・四国地方', view: '136 204 88 126' },
   { key: 'kinki', label: '近畿地方', view: '204 248 62 66' },
   { key: 'chubu', label: '中部地方', view: '227 180 98 108' },
   { key: 'kanto', label: '関東地方', view: '286 214 58 66' },
+  { key: 'kyushu', label: '九州地方', view: '92 274 80 114' },
+  { key: 'tohoku', label: '東北地方', view: '300 104 70 128' },
+  { key: 'hokkaido', label: '北海道地方', view: '306 -4 136 120' },
 ]
+/** 地図で見せる順（北から） */
+export const REGION_ORDER: RegionKey[] = ['hokkaido', 'tohoku', 'kanto', 'chubu', 'kinki', 'chushikoku', 'kyushu']
+/** 沖縄は地図の左下に別に描かれているので、その範囲 */
+export const OKINAWA_VIEW = '-2 418 130 100'
 export const regionLabel = (k: RegionKey) => REGIONS.find((r) => r.key === k)!.label
 
 export interface Pref {
@@ -58,6 +66,21 @@ export const PREFS: Pref[] = [
   { id: 'chiba', name: '千葉県', capital: '千葉市', region: 'kanto' },
   { id: 'tokyo', name: '東京都', capital: '東京（新宿区）', region: 'kanto' },
   { id: 'kanagawa', name: '神奈川県', capital: '横浜市', region: 'kanto' },
+  { id: 'fukuoka', name: '福岡県', capital: '福岡市', region: 'kyushu' },
+  { id: 'saga', name: '佐賀県', capital: '佐賀市', region: 'kyushu' },
+  { id: 'nagasaki', name: '長崎県', capital: '長崎市', region: 'kyushu' },
+  { id: 'kumamoto', name: '熊本県', capital: '熊本市', region: 'kyushu' },
+  { id: 'oita', name: '大分県', capital: '大分市', region: 'kyushu' },
+  { id: 'miyazaki', name: '宮崎県', capital: '宮崎市', region: 'kyushu' },
+  { id: 'kagoshima', name: '鹿児島県', capital: '鹿児島市', region: 'kyushu' },
+  { id: 'okinawa', name: '沖縄県', capital: '那覇市', region: 'kyushu' },
+  { id: 'aomori', name: '青森県', capital: '青森市', region: 'tohoku' },
+  { id: 'iwate', name: '岩手県', capital: '盛岡市', region: 'tohoku' },
+  { id: 'miyagi', name: '宮城県', capital: '仙台市', region: 'tohoku' },
+  { id: 'akita', name: '秋田県', capital: '秋田市', region: 'tohoku' },
+  { id: 'yamagata', name: '山形県', capital: '山形市', region: 'tohoku' },
+  { id: 'fukushima', name: '福島県', capital: '福島市', region: 'tohoku' },
+  { id: 'hokkaido', name: '北海道', capital: '札幌市', region: 'hokkaido' },
 ]
 
 /** 地域の特色（一問一答）。wrong はまちがいの選択肢 */
@@ -136,6 +159,50 @@ export const FACTS: Fact[] = [
   { region: 'kanto', q: '群馬県にある、明治時代に建てられた官営の製糸工場で世界遺産になっているのは？', a: '富岡製糸場', wrong: ['八幡製鉄所', '日光東照宮', '鹿島臨海工業地域'] },
   { region: 'kanto', q: '研究機関や大学が集められた、茨城県の研究学園都市は？', a: 'つくば市', wrong: ['水戸市', '鹿嶋市', 'さいたま市'] },
   { region: 'kanto', q: '東京都に属し、世界自然遺産に登録されている島々は？', a: '小笠原諸島', wrong: ['伊豆諸島', '屋久島', '知床'] },
+  // ---------- 九州 ----------
+  { region: 'kyushu', q: '熊本県にある、世界最大級のカルデラをもつ火山は？', a: '阿蘇山', wrong: ['桜島', '雲仙岳', '富士山'] },
+  { region: 'kyushu', q: '鹿児島湾にある、今も噴火をくり返す活火山は？', a: '桜島', wrong: ['阿蘇山', '浅間山', '有珠山'] },
+  { region: 'kyushu', q: '鹿児島県や宮崎県南部に広がる、火山の噴出物が積もってできた台地は？', a: 'シラス台地', wrong: ['関東ローム', '根釧台地', '牧ノ原'] },
+  { region: 'kyushu', q: 'シラス台地でさかんな農業は？', a: '畜産（ぶた・肉用牛・にわとり）や、さつまいも・茶の栽培', wrong: ['稲作の二期作', 'みかんの栽培だけ', '酪農と小麦の輪作'] },
+  { region: 'kyushu', q: '宮崎平野でさかんな、ビニールハウスでピーマンやきゅうりの出荷を早める栽培は？', a: '促成栽培', wrong: ['抑制栽培', '近郊農業', '輪作'] },
+  { region: 'kyushu', q: '筑紫平野で行われている、同じ耕地で米のあとに麦などをつくる農業は？', a: '二毛作', wrong: ['二期作', '輪作', '焼畑農業'] },
+  { region: 'kyushu', q: '有明海でさかんな養殖は？', a: 'のり', wrong: ['真珠', 'かき', 'ほたて'] },
+  { region: 'kyushu', q: '1901年に北九州で操業を始め、北九州工業地域が発展するもとになった工場は？', a: '八幡製鉄所', wrong: ['富岡製糸場', '水島コンビナート', '鹿島製鉄所'] },
+  { region: 'kyushu', q: '九州に集積回路（IC）の工場が多いことから付いた呼び名は？', a: 'シリコンアイランド', wrong: ['シリコンバレー', 'シリコンロード', 'テクノポリス'] },
+  { region: 'kyushu', q: '熊本県で工場の排水が原因で起こった、四大公害病の1つは？', a: '水俣病', wrong: ['イタイイタイ病', '四日市ぜんそく', '新潟水俣病'] },
+  { region: 'kyushu', q: '大分県の八丁原などで行われている、火山の熱を利用した発電は？', a: '地熱発電', wrong: ['風力発電', '潮力発電', '火力発電'] },
+  { region: 'kyushu', q: '鹿児島県にあり、樹齢数千年の縄文杉で知られる世界自然遺産の島は？', a: '屋久島', wrong: ['種子島', '奄美大島', '佐渡島'] },
+  { region: 'kyushu', q: '沖縄県に広い面積を占め、生活への影響が課題になっている施設は？', a: 'アメリカ軍の基地', wrong: ['原子力発電所', '国際空港', '石油化学コンビナート'] },
+  { region: 'kyushu', q: '沖縄県で栽培がさかんな作物は？', a: 'さとうきび・パイナップル', wrong: ['りんご・さくらんぼ', 'てんさい・じゃがいも', 'ぶどう・もも'] },
+  { region: 'kyushu', q: '九州地方の地方中枢都市は？', a: '福岡市', wrong: ['熊本市', '鹿児島市', '北九州市'] },
+  // ---------- 東北 ----------
+  { region: 'tohoku', q: '東北地方の中央を南北に走る山脈は？', a: '奥羽山脈', wrong: ['日高山脈', '飛騨山脈', '越後山脈'] },
+  { region: 'tohoku', q: '夏に東北地方の太平洋側に吹き、冷害の原因となる冷たく湿った北東の風は？', a: 'やませ', wrong: ['からっ風', '偏西風', 'フェーン'] },
+  { region: 'tohoku', q: '三陸海岸の南部に見られる、山地が海に沈んでできた入り組んだ海岸は？', a: 'リアス海岸', wrong: ['砂浜海岸', 'フィヨルド', 'さんご礁'] },
+  { region: 'tohoku', q: '三陸海岸の沖が好漁場になっている理由となる、寒流と暖流がぶつかる所は？', a: '潮目（潮境）', wrong: ['大陸棚', '海溝', '扇状地'] },
+  { region: 'tohoku', q: '青森県の津軽平野で栽培がさかんな果物は？', a: 'りんご', wrong: ['みかん', 'もも', 'ぶどう'] },
+  { region: 'tohoku', q: '山形県が生産量日本一の果物は？', a: 'さくらんぼ（おうとう）', wrong: ['りんご', 'みかん', 'かき'] },
+  { region: 'tohoku', q: '岩手県の伝統的工芸品は？', a: '南部鉄器', wrong: ['天童将棋駒', '会津塗', '輪島塗'] },
+  { region: 'tohoku', q: '東北三大祭りに入らないものは？', a: '祇園祭', wrong: ['青森ねぶた祭', '秋田竿燈まつり', '仙台七夕まつり'] },
+  { region: 'tohoku', q: '青森県と秋田県にまたがる、ぶなの原生林で知られる世界自然遺産は？', a: '白神山地', wrong: ['知床', '屋久島', '小笠原諸島'] },
+  { region: 'tohoku', q: '岩手県にある、中尊寺金色堂などで知られる世界遺産は？', a: '平泉', wrong: ['日光', '白川郷', '石見銀山'] },
+  { region: 'tohoku', q: '2011年3月に東北地方の太平洋側を中心に大きな被害をもたらした災害は？', a: '東日本大震災', wrong: ['阪神・淡路大震災', '関東大震災', '伊勢湾台風'] },
+  { region: 'tohoku', q: '東北地方の地方中枢都市は？', a: '仙台市', wrong: ['盛岡市', '青森市', '郡山市'] },
+  { region: 'tohoku', q: '庄内平野や秋田平野など、東北地方の日本海側でさかんな農業は？', a: '稲作', wrong: ['酪農', '茶の栽培', 'さとうきびの栽培'] },
+  { region: 'tohoku', q: '東北地方で高速道路沿いにIC（集積回路）などの工場が進出したことから付いた呼び名は？', a: 'シリコンロード', wrong: ['シリコンアイランド', 'シリコンバレー', 'ベルト地帯'] },
+  // ---------- 北海道 ----------
+  { region: 'hokkaido', q: '北海道に古くから住んでいる先住民族は？', a: 'アイヌの人々', wrong: ['琉球の人々', 'マオリ', 'イヌイット'] },
+  { region: 'hokkaido', q: '明治時代に、北海道の開拓と防備のために送られた人々は？', a: '屯田兵', wrong: ['防人', '御家人', '足軽'] },
+  { region: 'hokkaido', q: '北海道の気候は？', a: '冷帯（亜寒帯）で、冬の寒さがきびしい', wrong: ['温帯で、1年中温暖', '乾燥帯で、雨がほとんど降らない', '熱帯で、1年中暑い'] },
+  { region: 'hokkaido', q: '泥炭地に他の土地から土を運び入れる「客土」で、稲作ができるようになった平野は？', a: '石狩平野', wrong: ['十勝平野', '越後平野', '筑紫平野'] },
+  { region: 'hokkaido', q: '十勝平野で、てんさい・じゃがいも・小麦などを順番に作って土地のやせるのを防ぐ方法は？', a: '輪作', wrong: ['二毛作', '促成栽培', '客土'] },
+  { region: 'hokkaido', q: '夏も冷涼で濃霧が発生しやすく、酪農がさかんな北海道東部の台地は？', a: '根釧台地', wrong: ['シラス台地', '牧ノ原', '下総台地'] },
+  { region: 'hokkaido', q: '冬にオホーツク海の沿岸に流れてくる氷は？', a: '流氷', wrong: ['氷河', '樹氷', '霜柱'] },
+  { region: 'hokkaido', q: '北海道の東部にある、世界自然遺産の半島は？', a: '知床', wrong: ['白神山地', '積丹半島', '渡島半島'] },
+  { region: 'hokkaido', q: '各国が200海里の水域を設けたことで北洋漁業が衰え、北海道で力を入れるようになった漁業は？', a: '栽培漁業や養殖業（ほたてなど）', wrong: ['遠洋漁業', '捕鯨', '沖合漁業だけ'] },
+  { region: 'hokkaido', q: '北海道の地方中枢都市で、雪まつりで知られるのは？', a: '札幌市', wrong: ['旭川市', '函館市', '釧路市'] },
+  { region: 'hokkaido', q: '北海道で原料をいかしてさかんな工業は？', a: '食料品工業（乳製品など）', wrong: ['自動車工業', '石油化学工業', 'せんい工業'] },
+  { region: 'hokkaido', q: '日本の北のはしにある島で、北方領土の1つは？', a: '択捉島', wrong: ['沖ノ鳥島', '与那国島', '南鳥島'] },
 ]
 
 // ---------- 問題 ----------
@@ -168,14 +235,14 @@ export function makeGeo(kind: GeoKind, regions: RegionKey[]): GeoQ {
   // まちがいの選択肢は、同じ地方の県から（足りなければ他の地方から）
   const others = shuffle(inR.filter((x) => x !== p)).concat(shuffle(PREFS.filter((x) => x.region !== region)))
   if (kind === 'gpref') {
-    return { kind, key: p.id, region, mapPref: p.id, prompt: `地図で赤くぬった県（都府）は？`, choices: shuffle([p.name, ...others.slice(0, 3).map((x) => x.name)]), answer: p.name, note: `県庁所在地は${p.capital}。` }
+    return { kind, key: p.id, region, mapPref: p.id, prompt: `地図で赤くぬった都道府県は？`, choices: shuffle([p.name, ...others.slice(0, 3).map((x) => x.name)]), answer: p.name, note: `県庁所在地は${p.capital}。` }
   }
   return {
     kind,
     key: `cap:${p.id}`,
     region,
     mapPref: p.id,
-    prompt: `${p.name}の県庁所在地は？`.replace('東京都の県庁所在地', '東京都の都庁所在地').replace(/(府)の県庁/, '$1の府庁'),
+    prompt: `${p.name}の県庁所在地は？`.replace('東京都の県庁所在地', '東京都の都庁所在地').replace('北海道の県庁所在地', '北海道の道庁所在地').replace(/(府)の県庁/, '$1の府庁'),
     choices: shuffle([p.capital, ...others.slice(0, 3).map((x) => x.capital)]),
     answer: p.capital,
   }
