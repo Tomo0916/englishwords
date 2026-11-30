@@ -6,7 +6,7 @@ function Logo() {
   return (
     <div className="logo">
       <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={72} height={72} />
-      <h1>英単語1400</h1>
+      <h1>学習アプリ</h1>
       <p>単語帳と連動して覚える</p>
     </div>
   )

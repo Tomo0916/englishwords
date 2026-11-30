@@ -10,6 +10,7 @@ import { Quiz } from './components/Quiz'
 import { Result } from './components/Result'
 import { WordList } from './components/WordList'
 import { Battle } from './components/Battle'
+import { MathHome } from './components/MathHome'
 import { BattleHost } from './components/BattleHost'
 import { BattleBanner } from './components/BattleParts'
 import { loadWords } from './data'
@@ -80,6 +81,15 @@ export default function App() {
   const [words, setWords] = useState<Word[] | null>(null)
   const [error, setError] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
+  const [subject, setSubjectState] = useState<'english' | 'math'>(() => (localStorage.getItem('home-subject') === 'math' ? 'math' : 'english'))
+  const setSubject = (s: 'english' | 'math') => {
+    setSubjectState(s)
+    try {
+      localStorage.setItem('home-subject', s)
+    } catch {
+      /* ignore */
+    }
+  }
   const settings = useSettings()
 
   useEffect(() => {
@@ -199,7 +209,7 @@ export default function App() {
         <header className="topbar">
           <button className="brand" onClick={() => setView({ kind: 'home' })}>
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={28} height={28} />
-            英単語1400
+            学習アプリ
           </button>
           {member?.admin && (
             <button className="ghost teacher-btn" onClick={() => setView({ kind: 'admin' })}>
@@ -220,7 +230,17 @@ export default function App() {
         {error && <p className="error">単語データを読み込めませんでした：{error}</p>}
         {!words && !error && <div className="center">単語データを読み込み中…</div>}
         {words && view.kind === 'home' && supabase && <BattleBanner onOpen={(id) => setView({ kind: 'battle', id })} />}
-        {words && view.kind === 'home' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
+        {view.kind === 'home' && (
+          <div className="subject-tabs" role="tablist">
+            {(['english', 'math'] as const).map((sub) => (
+              <button key={sub} role="tab" aria-selected={subject === sub} className={subject === sub ? 'on' : ''} onClick={() => setSubject(sub)}>
+                {sub === 'english' ? '英語' : '数学'}
+              </button>
+            ))}
+          </div>
+        )}
+        {view.kind === 'home' && subject === 'math' && <MathHome />}
+        {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
         {words && view.kind === 'battle' && (
           <Battle id={view.id} words={words} onExit={() => setView({ kind: 'home' })} onPractice={(ids) => start({ mode: 'en2ja', ids })} />
         )}

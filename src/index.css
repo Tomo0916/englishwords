@@ -416,3 +416,58 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .range-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .range-row input { width: 6em; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 1rem; }
 .big-btn { width: 100%; margin-top: 18px; padding: 16px; font-size: 1.05rem; }
+
+/* ---------- 学習アプリ：教科のタブ ---------- */
+.subject-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 12px 0 4px; background: var(--surface-2); border-radius: 14px; }
+.subject-tabs button { padding: 10px; border-radius: 10px; font-weight: 700; color: var(--ink-2); }
+.subject-tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+/* 数学 */
+.subject-section h3 { display: flex; align-items: center; gap: 6px; }
+.drill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.drill-card { display: grid; gap: 3px; text-align: left; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.drill-card b { font-size: 1.05rem; }
+.drill-card small { color: var(--ink-2); font-size: 0.78rem; }
+.drill-card .grade { justify-self: start; font-size: 0.7rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.drill-card .best { color: var(--ink); font-weight: 700; margin-top: 4px; }
+.dan-pick { margin-top: 12px; }
+.dan-pick summary { cursor: pointer; color: var(--ink-2); font-size: 0.9rem; margin-bottom: 8px; }
+.unit-link { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; text-align: left; }
+.unit-link span { flex: 1; display: grid; gap: 2px; }
+.unit-link small { color: var(--ink-2); font-size: 0.8rem; }
+.drill { padding-top: 10px; }
+.progress-line { height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-bottom: 18px; }
+.progress-line i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.calc-prompt { position: relative; display: flex; justify-content: center; align-items: baseline; gap: 12px; padding: 26px 10px; margin-bottom: 14px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--line); font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.calc-prompt .ans { min-width: 2.4em; border-bottom: 3px solid var(--ink-2); text-align: center; }
+.calc-prompt.right { border-color: var(--ok); }
+.calc-prompt.right .ans { color: var(--ok); }
+.calc-prompt.wrong { border-color: var(--ng); animation: shake 0.3s; }
+.calc-prompt.wrong .ans { color: var(--ng); }
+.calc-note { position: absolute; bottom: 4px; font-size: 0.8rem; color: var(--ng); }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.numpad { display: grid; gap: 8px; max-width: 360px; margin: 0 auto; }
+.numpad-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.numpad button { padding: 16px 0; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); font-size: 1.5rem; font-weight: 700; color: var(--ink); display: grid; place-items: center; touch-action: manipulation; }
+.numpad button:active { transform: scale(0.96); background: var(--surface-2); }
+.numpad button.ok, .numpad .numpad-ok { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 1.1rem; }
+.numpad button.del { color: var(--ink-2); }
+.drill-result { text-align: center; padding: 30px 0; display: grid; gap: 10px; justify-items: center; }
+.big-time { font-size: 3.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.new-best { color: var(--accent); font-weight: 800; font-size: 1.3rem; }
+/* MVP の表彰 */
+.awards h3 { display: flex; align-items: center; gap: 6px; justify-content: center; color: var(--accent); }
+.award-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.award { display: grid; justify-items: center; gap: 2px; padding: 14px 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--team, var(--accent)); text-align: center; animation: award-in 0.6s ease-out both; }
+.award svg { color: #d4a017; }
+.award.mvp { background: linear-gradient(160deg, #fff7d6, var(--surface) 60%); }
+.award.me { box-shadow: 0 0 0 3px var(--accent); }
+.award-title { font-size: 0.85rem; color: var(--ink-2); }
+.award-name { font-size: 1.15rem; font-weight: 800; }
+.award-value { font-weight: 700; color: var(--accent); }
+.award small { font-size: 0.7rem; color: var(--ink-2); }
+.awards.big .award-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.awards.big .award-name { font-size: 1.7rem; }
+.awards.big .award-title { font-size: 1.1rem; }
+.awards.big .award-value { font-size: 1.2rem; }
+@keyframes award-in { from { opacity: 0; transform: translateY(16px) scale(0.92); } to { opacity: 1; transform: none; } }
+@media (prefers-color-scheme: dark) { .award.mvp { background: linear-gradient(160deg, #4a3d10, var(--surface) 60%); } }

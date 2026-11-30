@@ -93,7 +93,7 @@ export function Admin({ me, words, onBack, onBattle }: { me: string; words: Word
       <button className="battle-banner host" onClick={onBattle} disabled={!words}>
         <Swords size={28} />
         <span>
-          <b>単語バトル</b>
+          <b>バトル（英語・数学）</b>
           <small>範囲・時間を決めて開き、プロジェクターに途中経過と結果を出します</small>
         </span>
         <ChevronRight />
@@ -129,7 +129,7 @@ export function Admin({ me, words, onBack, onBattle }: { me: string; words: Word
             className="link"
             onClick={() =>
               void copy(
-                `英単語1400（単語帳アプリ）\n${location.origin}${import.meta.env.BASE_URL}\nこのページを開き、「はじめての方」でニックネーム（またはメールアドレス）とパスワード（自分で決める）を入れて登録してください。`,
+                `学習アプリ（英単語・数学）\n${location.origin}${import.meta.env.BASE_URL}\nこのページを開き、「はじめての方」でニックネーム（またはメールアドレス）とパスワード（自分で決める）を入れて登録してください。`,
                 '案内文をコピーしました。',
               )
             }

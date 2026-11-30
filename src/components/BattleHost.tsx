@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  ALL_KINDS,
   type Battle,
+  SUBJECT_KINDS,
+  type Subject,
   type BattleKind,
   KIND_INFO,
   TEAM_NAMES,
@@ -22,10 +23,11 @@ import {
 } from '../battle'
 import type { Word } from '../types'
 import { ArrowLeft, Maximize, Play, Square, Trophy } from '../icons'
-import { RankList } from './BattleParts'
+import { Awards, RankList } from './BattleParts'
 
 const SETUP_KEY = 'battle-setup-v1'
 interface Setup {
+  subject: Subject
   round: number | 'all'
   from: number
   to: number
@@ -35,7 +37,7 @@ interface Setup {
   teams: number
   hideLast: boolean
 }
-const DEFAULT_SETUP: Setup = { round: 1, from: 1, to: 100, kinds: [...ALL_KINDS], sec: 180, mode: 'team', teams: 2, hideLast: true }
+const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true }
 function loadSetup(): Setup {
   try {
     return { ...DEFAULT_SETUP, ...(JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Partial<Setup> | null) }
@@ -94,7 +96,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
         <button className="ghost" onClick={onBack}>
           <ArrowLeft size={18} /> 講師用ページ
         </button>
-        <b>単語バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
         <button className="ghost" onClick={full} aria-label="全画面">
           <Maximize size={18} /> 全画面
         </button>
@@ -104,7 +106,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
       {phase === 'ready' && (
         <>
           <div className="host-big">
-            <span>生徒はアプリのホームの「単語バトル」から参加できます</span>
+            <span>生徒はアプリのホームの「バトル」の案内から参加できます</span>
             <b>参加 {b.players.length}人</b>
           </div>
           {b.mode === 'team' ? (
@@ -177,7 +179,14 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
             <Trophy size={44} />
             <b>結果発表</b>
           </div>
-          {msLeft(b) > -4000 ? <div className="battle-count small">集計中…</div> : <RankList b={b} big />}
+          {msLeft(b) > -4000 ? (
+            <div className="battle-count small">集計中…</div>
+          ) : (
+            <>
+              <Awards b={b} big />
+              <RankList b={b} big />
+            </>
+          )}
           <div className="row host-actions">
             <button className="primary" disabled={busy} onClick={() => void act(async () => (await adminClose(b.id), setB(null)))}>
               バトルを閉じて、次の設定へ
@@ -208,8 +217,16 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
     set({ round: r, from: Math.min(...ws.map((w) => w.id)), to: Math.max(...ws.map((w) => w.id)) })
   }
   const ids = words.filter((w) => w.id >= s.from && w.id <= s.to && (s.round === 'all' || w.round === s.round)).map((w) => w.id)
-  const title = s.round === 'all' ? `No.${s.from}〜${s.to}` : s.round === 13 ? `付録` : `ROUND ${s.round}（No.${s.from}〜${s.to}）`
-  const ok = ids.length >= 4 && s.kinds.length > 0
+  const kinds = s.kinds.filter((k) => SUBJECT_KINDS[s.subject].includes(k))
+  const title =
+    s.subject === 'math'
+      ? kinds.map((k) => KIND_INFO[k].label).join('・')
+      : s.round === 'all'
+        ? `No.${s.from}〜${s.to}`
+        : s.round === 13
+          ? `付録`
+          : `ROUND ${s.round}（No.${s.from}〜${s.to}）`
+  const ok = (s.subject === 'math' || ids.length >= 4) && kinds.length > 0
 
   return (
     <div className="battle-setup admin">
@@ -217,10 +234,21 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         <button className="ghost" onClick={onBack}>
           <ArrowLeft size={18} /> 戻る
         </button>
-        <h2>単語バトルを開く</h2>
+        <h2>バトルを開く</h2>
       </div>
 
       <section>
+        <h3>教科</h3>
+        <div className="seg">
+          {(['english', 'math'] as Subject[]).map((sub) => (
+            <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
+              {sub === 'english' ? '英語（英単語）' : '数学（計算）'}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {s.subject === 'english' && <section>
         <h3>出題範囲</h3>
         <div className="seg wrap">
           {rounds.map((r) => (
@@ -240,16 +268,16 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
             <span className="fine">（{ids.length}語）</span>
           </div>
         )}
-      </section>
+      </section>}
 
       <section>
         <h3>問題の種類</h3>
-        {ALL_KINDS.map((k) => (
+        {SUBJECT_KINDS[s.subject].map((k) => (
           <label key={k} className="toggle">
             <input
               type="checkbox"
               checked={s.kinds.includes(k)}
-              onChange={(e) => set({ kinds: e.target.checked ? ALL_KINDS.filter((x) => x === k || s.kinds.includes(x)) : s.kinds.filter((x) => x !== k) })}
+              onChange={(e) => set({ kinds: e.target.checked ? SUBJECT_KINDS[s.subject].filter((x) => x === k || s.kinds.includes(x)) : s.kinds.filter((x) => x !== k) })}
             />
             {KIND_INFO[k].label}（{KIND_INFO[k].detail}）{KIND_INFO[k].pts}点
           </label>
@@ -300,11 +328,11 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
       <button
         className="primary big-btn"
         disabled={!ok || busy}
-        onClick={() => onCreate({ mode: s.mode, teams: s.teams, ids, kinds: s.kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title })}
+        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title })}
       >
         バトルを開く（参加の受付を始める）
       </button>
-      {!ok && <p className="error fine">範囲に4語以上、問題の種類を1つ以上選んでください。</p>}
+      {!ok && <p className="error fine">{s.subject === 'english' ? '範囲に4語以上、' : ''}問題の種類を1つ以上選んでください。</p>}
     </div>
   )
 }

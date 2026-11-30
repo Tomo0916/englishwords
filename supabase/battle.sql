@@ -1,4 +1,4 @@
--- 単語バトル（先生が開き、ログインしている生徒が参加して、時間内に点数をきそう）
+-- バトル（英語・数学。先生が開き、ログインしている生徒が参加して、時間内に点数をきそう）
 -- Supabase の SQL Editor に貼り付けて Run（何度実行しても大丈夫）。schema.sql と members.sql を先に実行しておくこと。
 -- テーブルは直接は読み書きできず、下の関数だけを通して使う。
 
@@ -17,6 +17,8 @@ create table if not exists public.battles (
   created_at timestamptz not null default now()
 );
 alter table public.battles enable row level security;
+-- 教科（english / math）。あとから足した列
+alter table public.battles add column if not exists subject text not null default 'english';
 
 create table if not exists public.battle_players (
   battle_id uuid not null references public.battles (id) on delete cascade,
@@ -36,7 +38,14 @@ alter table public.battle_players enable row level security;
 -- 問題の種類ごとの点数
 create or replace function public.battle_points(p_kind text)
 returns int language sql immutable as $$
-  select case p_kind when 'en2ja' then 10 when 'listen' then 15 when 'ja2en' then 15 when 'spell' then 30 else 0 end;
+  select case p_kind
+    -- 英語
+    when 'en2ja' then 10 when 'listen' then 15 when 'ja2en' then 15 when 'spell' then 30
+    -- 数学（計算）
+    when 'kuku' then 10 when 'addsub' then 15 when 'muldiv' then 20 when 'signed' then 20
+    -- 数学（証明）
+    when 'pcond' then 20 when 'preason' then 20 when 'pcorr' then 15
+    else 0 end;
 $$;
 
 -- いまの段階：ready（参加受付）／countdown（開始前の数秒）／run／done（時間切れ）／closed
@@ -64,7 +73,7 @@ begin
   v_phase := public.battle_phase(b);
   v_hidden := b.hide_last and v_phase = 'run' and now() > b.end_at - interval '60 seconds';
   return jsonb_build_object(
-    'id', b.id, 'status', b.status, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
+    'id', b.id, 'subject', b.subject, 'status', b.status, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
     'word_ids', to_jsonb(b.word_ids), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
     'start_at', b.start_at, 'end_at', b.end_at, 'now', now(), 'hidden', v_hidden,
     'players', coalesce((
@@ -156,16 +165,18 @@ begin
 end $$;
 
 -- ---------- 講師用 ----------
-create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text)
+drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text);
+create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text, p_subject text default 'english')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_id uuid;
 begin
   if not public.is_admin() then raise exception '講師のみ'; end if;
-  if coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
+  if p_subject = 'english' and coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
+  if coalesce(array_length(p_kinds, 1), 0) = 0 then raise exception '問題の種類を選んでください'; end if;
   update public.battles set status = 'closed' where status <> 'closed';
-  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title)
-  values (p_mode, p_teams, p_ids, p_kinds, p_sec, p_hide_last, p_title)
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject)
+  values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'))
   returning id into v_id;
   -- 古いバトル（30日より前）は消す
   delete from public.battles where created_at < now() - interval '30 days';
