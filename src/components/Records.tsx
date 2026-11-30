@@ -247,7 +247,7 @@ function HomeworkTab({ words }: { words: Word[] }) {
             日本地理（地図）
           </button>
           <button className={socialMode === 'unit' ? 'on' : ''} onClick={() => (setSocialMode('unit'), setUnit(UNITS.find((u) => u.subject === 'social')?.id ?? ''))}>
-            世界地理・歴史
+            地理・歴史（一問一答）
           </button>
         </div>
       )}
