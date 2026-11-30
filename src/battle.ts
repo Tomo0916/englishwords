@@ -4,10 +4,11 @@ import { meaningText, pickDistractors, shuffle, supports } from './quiz'
 import { supabase } from './supabase'
 import type { Word } from './types'
 import { type CalcKind, type CalcQ, makeCalc } from './math/calc'
+import { type ProofKind, type ProofQ, makeProof } from './math/proof'
 
 export type Subject = 'english' | 'math'
 export type EnglishKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
-export type BattleKind = EnglishKind | CalcKind
+export type BattleKind = EnglishKind | CalcKind | ProofKind
 export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
 
 export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
@@ -19,10 +20,13 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   addsub: { label: 'たし算・ひき算', detail: '2けたの暗算', pts: 15 },
   muldiv: { label: 'かけ算・わり算', detail: '2けた×1けた、わり算', pts: 20 },
   signed: { label: '正負の数', detail: '中1・負の数の計算', pts: 20 },
+  pcond: { label: '合同条件えらび', detail: '中2・図を見て合同条件を選ぶ', pts: 20 },
+  preason: { label: '理由あて', detail: '中2・等しい理由を選ぶ', pts: 20 },
+  pcorr: { label: '対応する頂点', detail: '中2・合同な三角形の対応', pts: 15 },
 }
 export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
   english: ['en2ja', 'listen', 'ja2en', 'spell'],
-  math: ['kuku', 'addsub', 'muldiv', 'signed'],
+  math: ['kuku', 'addsub', 'muldiv', 'signed', 'pcond', 'preason', 'pcorr'],
 }
 export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学' }
 export const ALL_KINDS = SUBJECT_KINDS.english
@@ -155,6 +159,8 @@ export interface BQuestion {
   word?: Word
   /** 数学（計算）の問題 */
   calc?: CalcQ
+  /** 数学（証明）の問題 */
+  proof?: ProofQ
   /** 4択の選択肢（スペル・計算は空） */
   options: string[]
   answer: string
@@ -165,11 +171,21 @@ const canAsk = (w: Word, k: BattleKind) => (k === 'spell' ? supports(w, 'spell')
 /** 数学（計算）の問題の列 */
 export function makeMathStream(kinds: BattleKind[]) {
   let key = 0
-  const ks = kinds.filter((k): k is CalcKind => k in KIND_INFO && SUBJECT_KINDS.math.includes(k))
+  const ks = kinds.filter((k) => SUBJECT_KINDS.math.includes(k))
+  const isProof = (k: BattleKind): k is ProofKind => k === 'pcond' || k === 'preason' || k === 'pcorr'
+  let last = ''
   return function next(): BQuestion {
     const kind = ks[Math.floor(Math.random() * ks.length)] ?? 'kuku'
-    const calc = makeCalc(kind)
     key++
+    if (isProof(kind)) {
+      // 同じ問題が続かないように
+      let proof = makeProof(kind)
+      for (let i = 0; i < 5 && proof.key === last; i++) proof = makeProof(kind)
+      last = proof.key
+      const right = proof.choices.find((c) => c.correct)!
+      return { key, kind, proof, options: proof.choices.map((c) => c.label), answer: right.label }
+    }
+    const calc = makeCalc(kind as CalcKind)
     return { key, kind, calc, options: [], answer: String(calc.answer) }
   }
 }

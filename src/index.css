@@ -496,3 +496,10 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .title-tag { padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.8rem; font-weight: 700; }
 .rank-list .name { display: flex; align-items: center; gap: 8px; }
 .host-team button, .host-names li { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 証明の問題 */
+.proof-fig { display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin-bottom: 8px; }
+.proof-fig svg { max-width: 100%; height: auto; max-height: 34dvh; }
+.proof-prompt { font-size: 0.95rem; line-height: 1.6; margin: 6px 0 10px; }
+.proof-q .choice { font-size: 0.92rem; text-align: left; }
+.proof-explain { background: var(--surface); border-left: 4px solid var(--ok); padding: 8px 10px; border-radius: 8px; }
