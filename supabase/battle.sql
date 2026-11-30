@@ -38,6 +38,9 @@ alter table public.battle_players enable row level security;
 alter table public.battles add column if not exists fun boolean not null default true;
 alter table public.battles add column if not exists handicap boolean not null default false;
 alter table public.battles add column if not exists finalized boolean not null default false;
+-- 生徒同士の対戦ルーム：owner（作った生徒）と合言葉。先生のバトルは owner が null
+alter table public.battles add column if not exists owner uuid;
+alter table public.battles add column if not exists code text;
 alter table public.battle_players add column if not exists shields int not null default 0;
 alter table public.battle_players add column if not exists mult numeric not null default 1;
 alter table public.battle_players add column if not exists half_score int;
@@ -113,7 +116,8 @@ begin
   v_phase := public.battle_phase(b);
   v_hidden := b.hide_last and v_phase = 'run' and now() > b.end_at - interval '60 seconds';
   return jsonb_build_object(
-    'id', b.id, 'subject', b.subject, 'status', b.status, 'fun', b.fun, 'handicap', b.handicap, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
+    'id', b.id, 'subject', b.subject, 'status', b.status, 'fun', b.fun, 'handicap', b.handicap,
+    'room', b.owner is not null, 'owner_me', b.owner = v_me, 'code', b.code, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
     'word_ids', to_jsonb(b.word_ids), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
     'start_at', b.start_at, 'end_at', b.end_at, 'now', now(), 'hidden', v_hidden,
     'players', coalesce((
@@ -141,7 +145,7 @@ declare
 begin
   if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
   select id into v_id from public.battles
-  where status <> 'closed' and created_at > now() - interval '3 hours'
+  where status <> 'closed' and owner is null and created_at > now() - interval '3 hours'
   order by created_at desc limit 1;
   if v_id is null then return null; end if;
   return public.battle_view(v_id);
@@ -243,7 +247,7 @@ begin
   if not public.is_admin() then raise exception '講師のみ'; end if;
   if p_subject = 'english' and coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
   if coalesce(array_length(p_kinds, 1), 0) = 0 then raise exception '問題の種類を選んでください'; end if;
-  update public.battles set status = 'closed' where status <> 'closed';
+  update public.battles set status = 'closed' where status <> 'closed' and owner is null;
   insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap)
   values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'), coalesce(p_fun, true), coalesce(p_handicap, false))
   returning id into v_id;
@@ -296,7 +300,7 @@ declare
   v_id uuid;
 begin
   if not public.is_admin() then raise exception '講師のみ'; end if;
-  select id into v_id from public.battles where status <> 'closed' order by created_at desc limit 1;
+  select id into v_id from public.battles where status <> 'closed' and owner is null order by created_at desc limit 1;
   if v_id is null then return null; end if;
   return public.battle_view(v_id);
 end $$;
@@ -362,6 +366,77 @@ begin
   if p_title is not null and p_title !~ '^[a-z0-9_]{1,30}$' then raise exception '称号の形がおかしいです'; end if;
   insert into public.profiles (user_id, avatar, title, updated_at) values (auth.uid(), p_avatar, p_title, now())
   on conflict (user_id) do update set avatar = excluded.avatar, title = excluded.title, updated_at = now();
+end $$;
+
+-- ---------- 生徒同士の対戦ルーム ----------
+create or replace function public.room_create(p_subject text, p_kinds text[], p_ids int[], p_sec int, p_title text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_code text;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if p_sec not between 30 and 600 then raise exception '時間がおかしいです'; end if;
+  if coalesce(array_length(p_kinds, 1), 0) = 0 then raise exception '問題の種類を選んでください'; end if;
+  -- 自分が前に作ったルームは閉じる
+  update public.battles set status = 'closed' where owner = auth.uid() and status <> 'closed';
+  loop
+    v_code := lpad((floor(random() * 10000))::int::text, 4, '0');
+    exit when not exists (select 1 from public.battles where code = v_code and status <> 'closed' and created_at > now() - interval '3 hours');
+  end loop;
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap, owner, code)
+  values ('solo', 2, coalesce(p_ids, '{}'), p_kinds, p_sec, false, left(p_title, 60), p_subject, true, false, auth.uid(), v_code)
+  returning id into v_id;
+  return public.battle_join(v_id);
+end $$;
+
+-- 合言葉でルームに入る
+create or replace function public.room_join(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select id into v_id from public.battles
+  where code = p_code and owner is not null and status <> 'closed' and created_at > now() - interval '3 hours'
+  order by created_at desc limit 1;
+  if v_id is null then raise exception 'その合言葉のルームは見つかりません'; end if;
+  if (select count(*) from public.battle_players where battle_id = v_id) >= 8
+     and not exists (select 1 from public.battle_players where battle_id = v_id and user_id = auth.uid()) then
+    raise exception 'このルームは満員です（8人まで）';
+  end if;
+  return public.battle_join(v_id);
+end $$;
+
+create or replace function public.room_start(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.battles where id = p_id and owner = auth.uid()) then raise exception 'ルームを作った人だけがスタートできます'; end if;
+  update public.battles
+  set status = 'run', start_at = now() + interval '4 seconds', end_at = now() + interval '4 seconds' + make_interval(secs => sec)
+  where id = p_id and status = 'ready';
+  return public.battle_view(p_id);
+end $$;
+
+create or replace function public.room_close(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.battles set status = 'closed' where id = p_id and owner = auth.uid();
+end $$;
+
+-- 自分が参加している、開いているルーム（アプリを開き直したとき用）
+create or replace function public.room_mine()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select b.id into v_id from public.battles b join public.battle_players p on p.battle_id = b.id and p.user_id = auth.uid()
+  where b.owner is not null and b.status <> 'closed' and b.created_at > now() - interval '1 hour'
+    and (b.end_at is null or b.end_at > now() - interval '10 minutes')
+  order by b.created_at desc limit 1;
+  if v_id is null then return null; end if;
+  return public.battle_view(v_id);
 end $$;
 
 revoke all on function public.battle_view(uuid) from public, anon, authenticated;

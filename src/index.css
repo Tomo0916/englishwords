@@ -527,3 +527,13 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .score-pop { text-align: center; }
 .score-pop.lucky { color: #d4a017; font-size: 1.7rem; }
 .host-secret.last { color: #e07b28; }
+.room-card { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 2px; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px dashed var(--line); font-weight: 700; color: var(--ink); }
+.room-card svg:last-child { margin-left: auto; color: var(--ink-2); }
+.code-row { display: flex; gap: 8px; }
+.code-row input { flex: 1; font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.room-code { display: grid; justify-items: center; gap: 2px; }
+.room-code b { font-size: 3rem; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; color: var(--accent); }
+.room-code small { color: var(--ink-2); font-size: 0.8rem; }
+.center-list { justify-content: center; }
+.code-row button { white-space: nowrap; min-width: 5em; }
+.code-row input::placeholder { letter-spacing: normal; font-size: 1rem; }

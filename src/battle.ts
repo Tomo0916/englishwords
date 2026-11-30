@@ -63,6 +63,10 @@ export interface Battle {
   fun?: boolean
   /** 強さに合わせて得点の倍率を変える */
   handicap?: boolean
+  /** 生徒同士の対戦ルーム */
+  room?: boolean
+  owner_me?: boolean
+  code?: string | null
   status: 'ready' | 'run' | 'closed'
   phase: Phase
   mode: 'team' | 'solo'
@@ -131,6 +135,15 @@ export async function adminClose(id: string) {
   if (!supabase) return
   const { error } = await supabase.rpc('admin_battle_close', { p_id: id })
   if (error) throw new Error(error.message)
+}
+export const roomJoin = (code: string) => call('room_join', { p_code: code })
+export const roomStart = (id: string) => call('room_start', { p_id: id })
+export const roomMine = () => call('room_mine')
+export const roomCreate = (o: { subject: Subject; kinds: BattleKind[]; ids: number[]; sec: number; title: string }) =>
+  call('room_create', { p_subject: o.subject, p_kinds: o.kinds, p_ids: o.ids, p_sec: o.sec, p_title: o.title })
+export async function roomClose(id: string) {
+  if (!supabase) return
+  await supabase.rpc('room_close', { p_id: id })
 }
 export async function adminFinalize(id: string) {
   if (!supabase) return
