@@ -9,4 +9,6 @@
 - Supabase の SQL を変えたら `supabase/*.sql` に入れ、ローカルの Postgres で試してから、先生に SQL Editor での実行手順を伝える
 
 - 学習アプリ化（2026-11-30）：ホームに英語／数学／社会のタブ。社会（日本地理）は `src/social/geo.ts`（地図は @svg-maps/japan、CC BY 4.0 なのでクレジットを消さない）。数学の証明問題は `src/math/proof/`（Tomo0916/proof の js から移したもの。`gen.ts` は intro.js の問題づくり部分）。元のアプリを直したら、こちらも合わせる
-- バトル・アバター・表彰の SQL は `supabase/battle.sql`（変えたら先生に再実行を頼む）
+- バトル・アバター・表彰・対戦ルーム・学習の記録・宿題・確認テストの SQL は `supabase/battle.sql`（変えたら先生に再実行を頼む）
+- 教科の中身：英語（Supabase の words）、数学（`src/math/`：calc.ts 計算・more.ts 4択・proof/ 証明）、社会（`src/social/geo.ts` 日本地理、`src/subjects/social.ts` 世界地理・歴史）、理科（`src/subjects/science.ts`）、国語（`src/subjects/japanese.ts`）。一問一答は `registerUnits` で足すだけで、練習・確認テスト・バトル・宿題・今日の1問に出る
+- フォルダ名に `data` を使わない（.gitignore で GitHub に上がらず、公開のビルドが失敗する）。大きな変更のあとは、新しく clone して npm ci → npm run build で確かめる
