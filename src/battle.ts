@@ -51,11 +51,18 @@ export interface Player {
   best_streak: number | null
   avatar?: string | null
   title?: string | null
+  half_score?: number | null
+  mult?: number
+  shields?: number | null
 }
 
 export interface Battle {
   id: string
   subject?: Subject
+  /** ラッキー問題・ラストチャンス・シールド */
+  fun?: boolean
+  /** 強さに合わせて得点の倍率を変える */
+  handicap?: boolean
   status: 'ready' | 'run' | 'closed'
   phase: Phase
   mode: 'team' | 'solo'
@@ -97,6 +104,8 @@ export function livePhase(b: Battle): Phase {
 }
 /** 最後の1分を隠す時間帯か */
 export const isHiddenNow = (b: Battle) => b.hide_last && livePhase(b) === 'run' && msLeft(b) <= 60_000
+/** ラストチャンス（最後の30秒は点数2倍）の時間帯か */
+export const isLastChance = (b: Battle) => b.fun !== false && livePhase(b) === 'run' && msLeft(b) <= 30_000
 
 const stamp = (data: unknown): Battle | null => (data ? { ...(data as Omit<Battle, 'at'>), at: Date.now() } : null)
 
@@ -123,7 +132,11 @@ export async function adminClose(id: string) {
   const { error } = await supabase.rpc('admin_battle_close', { p_id: id })
   if (error) throw new Error(error.message)
 }
-export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string }) {
+export async function adminFinalize(id: string) {
+  if (!supabase) return
+  await supabase.rpc('admin_battle_finalize', { p_id: id })
+}
+export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; teams: number; ids: number[]; kinds: BattleKind[]; sec: number; hideLast: boolean; title: string; fun: boolean; handicap: boolean }) {
   if (!supabase) return null
   const { data, error } = await supabase.rpc('admin_battle_create', {
     p_mode: o.mode,
@@ -134,6 +147,8 @@ export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; 
     p_hide_last: o.hideLast,
     p_title: o.title,
     p_subject: o.subject,
+    p_fun: o.fun,
+    p_handicap: o.handicap,
   })
   if (error) throw new Error(error.message)
   return data as string
@@ -141,12 +156,21 @@ export async function adminCreate(o: { subject: Subject; mode: 'team' | 'solo'; 
 
 /** 答えを送る。通信に失敗したら少し待って送り直す（順番は保つ） */
 let queue: Promise<unknown> = Promise.resolve()
-export function sendAnswer(id: string, kind: BattleKind, correct: boolean): Promise<{ add: number; streak: number } | null> {
+export interface AnswerResult {
+  add: number
+  streak: number
+  lucky?: boolean
+  last?: boolean
+  shield_got?: boolean
+  shield_used?: boolean
+  shields?: number
+}
+export function sendAnswer(id: string, kind: BattleKind, correct: boolean): Promise<AnswerResult | null> {
   const p = queue.then(async () => {
     if (!supabase) return null
     for (let i = 0; i < 4; i++) {
       const { data, error } = await supabase.rpc('battle_answer', { p_id: id, p_kind: kind, p_correct: correct })
-      if (!error) return data as { add: number; streak: number } | null
+      if (!error) return data as AnswerResult | null
       await new Promise((r) => setTimeout(r, 800 * (i + 1)))
     }
     return null
@@ -303,5 +327,16 @@ export function awards(b: Battle): Award[] {
   give('streak', '連続正解賞', 'いちばん長く連続で正解した人', (p) => p.best_streak ?? 0, (p) => `${p.best_streak}連続`, (p) => (p.best_streak ?? 0) >= 3)
   give('accuracy', 'ノーミス賞', '正解率がいちばん高い人（5問以上）', (p) => (p.correct ?? 0) / (p.answered ?? 1), (p) => `${Math.round(((p.correct ?? 0) / (p.answered ?? 1)) * 100)}%`, (p) => (p.answered ?? 0) >= 5)
   give('challenge', 'チャレンジ賞', 'いちばん多く問題に挑戦した人', (p) => p.answered ?? 0, (p) => `${p.answered}問`)
+  // 大逆転賞：折り返し地点の順位から、いちばん順位を上げた人（2つ以上）
+  if (ps.length >= 3) {
+    const rankBy = (f: (p: Player) => number) => {
+      const sorted = [...ps].sort((a, c) => f(c) - f(a))
+      return new Map(ps.map((p) => [p.user_id, 1 + sorted.findIndex((x) => f(x) === f(p))]))
+    }
+    const half = rankBy((p) => p.half_score ?? 0)
+    const fin = rankBy((p) => p.score ?? 0)
+    const up = (p: Player) => half.get(p.user_id)! - fin.get(p.user_id)!
+    give('comeback', '大逆転賞', '折り返し地点から、いちばん順位を上げた人', up, (p) => `${half.get(p.user_id)}位 → ${fin.get(p.user_id)}位`, (p) => up(p) >= 2)
+  }
   return out
 }
