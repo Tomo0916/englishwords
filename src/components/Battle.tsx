@@ -6,6 +6,8 @@ import {
   PENALTY_MS,
   makeMathStream,
   makeSocialStream,
+  roomClose,
+  roomStart,
   STREAK_BONUS,
   fetchBattle,
   isHiddenNow,
@@ -20,6 +22,7 @@ import {
   ranking,
   sendAnswer,
   teamName,
+  playerName,
 } from '../battle'
 import { record } from '../progress'
 import { normalize, meaningText, posText } from '../quiz'
@@ -106,14 +109,14 @@ export function Battle({ id, words, onExit, onPractice }: { id: string; words: W
         <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
       </div>
       {err && <p className="error fine">通信がうまくいっていません：{err}</p>}
-      {(phase === 'ready' || phase === 'countdown') && <Lobby b={b} />}
+      {(phase === 'ready' || phase === 'countdown') && <Lobby b={b} onStart={() => void roomStart(b.id).then((v) => v && setB(v)).catch((e: Error) => setErr(e.message))} onClose={() => void roomClose(b.id).then(onExit)} />}
       {phase === 'run' && (b.subject === 'math' || b.subject === 'social' || range.length > 0) && <Play b={b} range={range} pool={words} myTeam={me?.team ?? 0} onWrong={(i) => setWrong((ws) => (ws.includes(i) ? ws : [...ws, i]))} />}
       {(phase === 'done' || phase === 'closed') && <Result b={b} final={final || phase === 'closed'} byId={byId} wrongIds={wrong} onPractice={onPractice} />}
     </div>
   )
 }
 
-function Lobby({ b }: { b: B }) {
+function Lobby({ b, onStart, onClose }: { b: B; onStart: () => void; onClose: () => void }) {
   const me = b.players.find((p) => p.me)
   const phase = livePhase(b)
   if (phase === 'countdown') {
@@ -133,7 +136,36 @@ function Lobby({ b }: { b: B }) {
         </div>
       )}
       {b.mode === 'team' && me && <div className={`team-badge t${me.team}`}>あなたは {teamName(me.team)}</div>}
-      <p className="lobby-wait">先生がスタートするまで待っていてください</p>
+      {b.room ? (
+        <div className="room-code">
+          <span>合言葉</span>
+          <b>{b.code}</b>
+          <small>友だちは「対戦ルーム」→「合言葉で入る」から参加できます</small>
+        </div>
+      ) : (
+        <p className="lobby-wait">先生がスタートするまで待っていてください</p>
+      )}
+      {b.room && (
+        <ul className="host-names center-list">
+          {b.players.map((p) => (
+            <li key={p.user_id}>
+              <Avatar value={p.avatar} size={22} />
+              {playerName(p.email)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {b.room && b.owner_me && (
+        <div className="row host-actions">
+          <button className="ghost" onClick={onClose}>
+            ルームを閉じる
+          </button>
+          <button className="start-btn" disabled={b.players.length < 1} onClick={onStart}>
+            スタート
+          </button>
+        </div>
+      )}
+      {b.room && !b.owner_me && <p className="lobby-wait">ルームを作った人がスタートするまで待っていてください</p>}
       <ul className="lobby-rules">
         <li>
           制限時間 <b>{mmss(b.sec * 1000)}</b>。時間内に、できるだけ多く正解しよう。

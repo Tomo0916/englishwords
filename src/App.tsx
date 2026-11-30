@@ -12,6 +12,7 @@ import { WordList } from './components/WordList'
 import { Battle } from './components/Battle'
 import { MathHome } from './components/MathHome'
 import { SocialHome } from './components/SocialHome'
+import { RoomPage } from './components/RoomPage'
 import { AvatarPage } from './components/AvatarPage'
 import { Avatar } from './avatar/Avatar'
 import { loadProfile, useProfile } from './avatar/profile'
@@ -26,7 +27,7 @@ import { availableVoices, clearAudioCache, playWord } from './speech'
 import { displayName } from './account'
 import { supabase } from './supabase'
 import type { Answer, Mode, Question, Word } from './types'
-import { ArrowLeft, Bell, Settings } from './icons'
+import { ArrowLeft, Bell, ChevronRight, Settings, Users } from './icons'
 
 /** 端末に保存されているログイン（Supabase が保存したもの）。電波がないときの起動用 */
 function savedSession(): Session | null {
@@ -77,6 +78,7 @@ type View =
   | { kind: 'battle'; id: string }
   | { kind: 'battleHost' }
   | { kind: 'me' }
+  | { kind: 'room' }
 
 const ALL_MODES: Mode[] = ['en2ja', 'ja2en', 'cloze', 'order', 'spell', 'forms']
 
@@ -257,6 +259,13 @@ export default function App() {
             ))}
           </div>
         )}
+        {view.kind === 'home' && supabase && (
+          <button className="room-card" onClick={() => setView({ kind: 'room' })}>
+            <Users size={20} /> 友だちと対戦（対戦ルーム）
+            <ChevronRight size={18} />
+          </button>
+        )}
+        {words && view.kind === 'room' && <RoomPage words={words} onOpen={(id) => setView({ kind: 'battle', id })} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'home' && subject === 'math' && <MathHome />}
         {view.kind === 'home' && subject === 'social' && <SocialHome />}
         {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
