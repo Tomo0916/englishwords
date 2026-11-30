@@ -49,3 +49,18 @@ export function makeUnitQ(unitIds: string[]): UnitQ {
 
 /** 単元の問題数（自動の単元は「∞」） */
 export const unitSize = (u: Unit) => (u.gen ? '自動' : `${u.items.length}問`)
+
+/**
+ * 一問一答を、1行1問の文字で書く：「問題|正解|まちがい1|まちがい2|まちがい3|解説（なくてもよい）」
+ * 空の行と # で始まる行は飛ばす
+ */
+export function lines(text: string): QA[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'))
+    .map((l) => {
+      const [q, a, w1, w2, w3, note] = l.split('|').map((s) => s.trim())
+      return { q, a, wrong: [w1, w2, w3], note: note || undefined }
+    })
+}

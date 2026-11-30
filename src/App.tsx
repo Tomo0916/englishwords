@@ -304,7 +304,7 @@ export default function App() {
         {view.kind === 'home' && supabase && <HomeworkCard onLaunch={launchHomework} />}
         {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc || launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />}
         {view.kind === 'home' && subject === 'science' && (
-          <UnitsHome subject="science" intro="生物・化学・物理・地学の一問一答。単元を選ぶと10問、「まぜる」で複数の単元をまぜられます。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
+          <UnitsHome subject="science" intro="教科書（啓林館「未来へひろがるサイエンス」）の章ごとの一問一答。単元を選ぶと10問、「まぜる」で複数の単元をまぜられます。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
         )}
         {view.kind === 'home' && subject === 'japanese' && (
           <UnitsHome subject="japanese" intro="漢字の読み・四字熟語・ことわざ・文法・古典の一問一答。単元を選ぶと10問。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
