@@ -257,7 +257,7 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         <div className="seg">
           {(['english', 'math'] as Subject[]).map((sub) => (
             <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
-              {sub === 'english' ? '英語（英単語）' : '数学（計算）'}
+              {sub === 'english' ? '英語（英単語）' : '数学（計算・証明）'}
             </button>
           ))}
         </div>

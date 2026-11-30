@@ -30,6 +30,7 @@ import { loadProfile, titleLabel } from '../avatar/profile'
 import { CalcPrompt } from './MathHome'
 import { NumPad } from './NumPad'
 import { parseAnswer } from '../math/calc'
+import { texHtml } from '../math/tex'
 
 /** 生徒の画面：参加 → 待機 → カウントダウン → 問題 → 結果 */
 export function Battle({ id, words, onExit, onPractice }: { id: string; words: Word[]; onExit: () => void; onPractice: (ids: number[]) => void }) {
@@ -183,7 +184,7 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
         record(q.word.id, false) // まちがえた単語は「苦手」に入る
         onWrong(q.word.id)
       }
-      setTimeout(goNext, PENALTY_MS + 400)
+      setTimeout(goNext, PENALTY_MS + (q.proof ? 2600 : 400))
     }
   }
 
@@ -230,7 +231,34 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
 
 function BattleQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
   if (q.calc) return <CalcQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+  if (q.proof) return <ProofQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
   return <WordQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+}
+
+function ProofQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
+  const p = q.proof!
+  const answered = chosen != null
+  return (
+    <div className="question battle-q proof-q">
+      <div className="kind-tag">
+        {KIND_INFO[q.kind].label} <span>{KIND_INFO[q.kind].pts}点</span>
+      </div>
+      <div className="proof-fig" dangerouslySetInnerHTML={{ __html: p.figure }} />
+      <p className="proof-prompt" dangerouslySetInnerHTML={{ __html: texHtml(p.prompt) }} />
+      <div className="choices">
+        {p.choices.map((c, i) => {
+          const cls = !answered ? '' : c.correct ? 'right' : c.label === chosen ? 'wrong' : 'dim'
+          return (
+            <button key={c.label + i} className={`choice ${cls}`} disabled={answered} onClick={() => onAnswer(c.label, c.correct)}>
+              <span className="key">{i + 1}</span>
+              <span dangerouslySetInnerHTML={{ __html: texHtml(c.label) }} />
+            </button>
+          )
+        })}
+      </div>
+      {answered && chosen !== q.answer && <p className="fine proof-explain" dangerouslySetInnerHTML={{ __html: texHtml(p.explain) }} />}
+    </div>
+  )
 }
 
 function CalcQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
