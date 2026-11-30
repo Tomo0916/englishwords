@@ -456,6 +456,9 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .new-best { color: var(--accent); font-weight: 800; font-size: 1.3rem; }
 /* MVP の表彰 */
 .awards h3 { display: flex; align-items: center; gap: 6px; justify-content: center; color: var(--accent); }
+.award-group { margin-top: 10px; }
+.award-group h4 { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 0.95rem; color: var(--ink-2); }
+.awards.big .award-group h4 { font-size: 1.3rem; }
 .award-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .award { display: grid; justify-items: center; gap: 2px; padding: 14px 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--team, var(--accent)); text-align: center; animation: award-in 0.6s ease-out both; }
 .award svg { color: #d4a017; }

@@ -54,7 +54,7 @@ export async function saveProfile(avatar: string | null, title: string | null) {
 export const DEFAULT_AVATAR = AV_TEMPLATES.knight
 export const trophyCount = (p: Profile) => Object.values(p.awards).reduce((a, b) => a + b, 0)
 
-export const AWARD_NAME: Record<string, string> = { mvp: 'MVP', correct: '正解王', streak: '連続正解賞', accuracy: 'ノーミス賞', challenge: 'チャレンジ賞', comeback: '大逆転賞' }
+export { awardName } from '../battle'
 
 /** 称号：表彰でもらえる。id はサーバーに保存する */
 export const TITLES: { id: string; label: string; how: string; ok: (a: Record<string, number>, total: number) => boolean }[] = [
@@ -67,6 +67,14 @@ export const TITLES: { id: string; label: string; how: string; ok: (a: Record<st
   { id: 'accuracy', label: 'ノーミスの人', how: 'ノーミス賞を1回', ok: (a) => (a.accuracy ?? 0) >= 1 },
   { id: 'challenge', label: 'チャレンジャー', how: 'チャレンジ賞を1回', ok: (a) => (a.challenge ?? 0) >= 1 },
   { id: 'comeback', label: '逆転の天才', how: '大逆転賞を1回', ok: (a) => (a.comeback ?? 0) >= 1 },
+  { id: 'firsthalf', label: 'ロケットスタート', how: '前半リード賞を1回', ok: (a) => (a.firsthalf ?? 0) >= 1 },
+  { id: 'spurt', label: 'ラストスパーター', how: 'ラストスパート賞を1回', ok: (a) => (a.spurt ?? 0) >= 1 },
+  { id: 'first', label: '一番乗り', how: '一番乗り賞を1回', ok: (a) => (a.first ?? 0) >= 1 },
+  { id: 'bigshot', label: 'ビッグショット', how: 'ビッグショット賞を1回', ok: (a) => (a.bigshot ?? 0) >= 1 },
+  { id: 'lucky', label: '幸運の持ち主', how: 'ラッキー賞を1回', ok: (a) => (a.lucky ?? 0) >= 1 },
+  { id: 'shield', label: '鉄壁の守り', how: '鉄壁賞を1回', ok: (a) => (a.shield ?? 0) >= 1 },
+  { id: 'genre', label: 'ジャンルマスター', how: '問題の種類の王を3回', ok: (a) => Object.entries(a).filter(([k]) => k.startsWith('k_')).reduce((x, [, n]) => x + n, 0) >= 3 },
+  { id: 'pillar', label: 'チームの柱', how: 'チームの柱を1回', ok: (a) => Object.entries(a).some(([k, n]) => k.startsWith('team') && n >= 1) },
   { id: 'col10', label: 'トロフィーコレクター', how: '表彰を10回', ok: (_, t) => t >= 10 },
   { id: 'legend', label: '伝説の勇者', how: '表彰を30回', ok: (_, t) => t >= 30 },
 ]
