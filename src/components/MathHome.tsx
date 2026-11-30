@@ -6,6 +6,8 @@ import { Check, X } from '../icons'
 import { CALC_INFO, CALC_KINDS, type CalcKind, type CalcQ, makeCalc, parseAnswer } from '../math/calc'
 import { ArrowLeft, Calculator, ExternalLink, Triangle } from '../icons'
 import { NumPad } from './NumPad'
+import { UnitList, UnitQuiz } from './UnitQuiz'
+import { UNITS } from '../subjects/units'
 
 const PROOF_URL = 'https://tomo0916.github.io/proof/'
 const BEST_KEY = 'calc-best-v1'
@@ -23,17 +25,25 @@ const bestKey = (kind: CalcKind, dan?: number) => (dan ? `${kind}:${dan}` : kind
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}秒`
 
 /** 数学のホーム：計算トレーニングと、単元（図形の証明はいまは別のアプリ） */
-export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; n: number } | null; onLaunched?: () => void }) {
+export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; unit?: string; n: number } | null; onLaunched?: () => void }) {
   const [drill, setDrill] = useState<{ kind: CalcKind; dan?: number } | null>(null)
   const [choice, setChoice] = useState<ChoiceKind | null>(null)
+  const [unitPlay, setUnitPlay] = useState<{ units: string[]; title: string } | null>(null)
   // 宿題から来たら、すぐに始める
   useEffect(() => {
+    const u = launch?.unit ? UNITS.find((x) => x.id === launch.unit) : null
+    if (u) {
+      setUnitPlay({ units: [u.id], title: u.label })
+      onLaunched?.()
+      return
+    }
     if (!launch?.calc) return
     if ((CHOICE_KINDS as string[]).includes(launch.calc)) setChoice(launch.calc as ChoiceKind)
     else setDrill({ kind: launch.calc as CalcKind })
     onLaunched?.()
   }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [best, setBest] = useState<Best>(loadBest)
+  if (unitPlay) return <UnitQuiz units={unitPlay.units} title={unitPlay.title} onExit={() => setUnitPlay(null)} />
   if (choice) return <ChoiceDrill kind={choice} onExit={() => setChoice(null)} />
   if (drill)
     return (
@@ -48,6 +58,9 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; n: 
 
   return (
     <div className="math-home">
+      <p className="fine">教科書（啓林館「未来へひろがる数学」）の章ごとの4択10問。問題は毎回自動で作られるので、何回でも練習できます。</p>
+      <UnitList subject="math" onPlay={(units, title) => setUnitPlay({ units, title })} />
+
       <section className="subject-section">
         <h3>
           <Calculator size={18} /> 計算トレーニング
@@ -95,7 +108,7 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; n: 
 
       <section className="subject-section">
         <h3>
-          <Triangle size={18} /> 単元
+          <Triangle size={18} /> 証明
         </h3>
         <a className="unit-link" href={PROOF_URL} target="_blank" rel="noreferrer">
           <span>
@@ -104,7 +117,6 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; n: 
           </span>
           <ExternalLink size={18} />
         </a>
-        <p className="fine">確率など、ほかの単元はこれから増えていきます。</p>
       </section>
     </div>
   )

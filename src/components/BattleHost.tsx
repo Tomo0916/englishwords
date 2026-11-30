@@ -260,7 +260,7 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         : s.round === 13
           ? `付録`
           : `ROUND ${s.round}（No.${s.from}〜${s.to}）`
-  const unitsOk = (s.subject === 'social' || s.subject === 'science' || s.subject === 'japanese') && kinds.includes('qa') ? s.units.some((id) => UNITS.find((u) => u.id === id)?.subject === s.subject) : true
+  const unitsOk = s.subject !== 'english' && kinds.includes('qa') ? s.units.some((id) => UNITS.find((u) => u.id === id)?.subject === s.subject) : true
   const regionsOk = s.subject === 'social' && kinds.some((k) => k !== 'qa') ? s.regions.length > 0 : true
   const ok = (s.subject !== 'english' || ids.length >= 4) && kinds.length > 0 && unitsOk && regionsOk
 
@@ -277,7 +277,7 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         <h3>教科</h3>
         <div className="seg">
           {(['english', 'math', 'social', 'science', 'japanese'] as Subject[]).filter((sub) => !['science', 'japanese'].includes(sub) || UNITS.some((u) => u.subject === sub)).map((sub) => (
-            <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
+            <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: SUBJECT_KINDS[sub].filter((k) => sub !== 'math' || k !== 'qa') })}>
               {sub === 'english' ? '英語（英単語）' : sub === 'math' ? '数学（計算・証明）' : sub === 'social' ? '社会' : sub === 'science' ? '理科' : '国語'}
             </button>
           ))}
@@ -306,7 +306,7 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         )}
       </section>}
 
-      {(s.subject === 'social' || s.subject === 'science' || s.subject === 'japanese') && kinds.includes('qa') && (
+      {s.subject !== 'english' && kinds.includes('qa') && (
         <section>
           <h3>一問一答の単元</h3>
           <div className="seg wrap">

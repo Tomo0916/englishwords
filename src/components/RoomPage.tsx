@@ -103,7 +103,7 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
         <p className="fine">作ると4けたの合言葉が出ます。友だちに教えて、そろったらスタート。2〜8人で遊べます。</p>
         <div className="seg">
           {(['english', 'math', 'social', 'science', 'japanese'] as Subject[]).filter((sub) => !['science', 'japanese'].includes(sub) || UNITS.some((u) => u.subject === sub)).map((sub) => (
-            <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
+            <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: SUBJECT_KINDS[sub].filter((k) => sub !== 'math' || k !== 'qa') })}>
               {sub === 'english' ? '英語' : sub === 'math' ? '数学' : sub === 'social' ? '社会' : sub === 'science' ? '理科' : '国語'}
             </button>
           ))}
@@ -117,7 +117,7 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
             ))}
           </div>
         )}
-        {s.subject !== 'english' && s.subject !== 'math' && kinds.includes('qa') && (
+        {s.subject !== 'english' && kinds.includes('qa') && (
           <div className="seg wrap">
             {UNITS.filter((u) => u.subject === s.subject).map((u) => (
               <button key={u.id} className={s.units.includes(u.id) ? 'on' : ''} onClick={() => set({ units: s.units.includes(u.id) ? s.units.filter((x) => x !== u.id) : [...s.units, u.id] })}>

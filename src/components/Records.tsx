@@ -180,12 +180,14 @@ function HomeworkTab({ words }: { words: Word[] }) {
   const units = UNITS.filter((u) => u.subject === subject)
 
   const spec: AssignmentSpec =
-    subject === 'english' ? { mode, round } : subject === 'math' ? { calc } : subject === 'social' && socialMode === 'geo' ? { regions, kinds: Object.keys(GEO_INFO) } : { unit }
+    subject === 'english' ? { mode, round } : subject === 'math' ? (calc.startsWith('unit:') ? { unit: calc.slice(5) } : { calc }) : subject === 'social' && socialMode === 'geo' ? { regions, kinds: Object.keys(GEO_INFO) } : { unit }
   const title =
     subject === 'english'
       ? `英語 ROUND ${round}「${MODE_LABEL[mode]}」`
       : subject === 'math'
-        ? (CHOICE_KINDS as string[]).includes(calc)
+        ? calc.startsWith('unit:')
+          ? `数学「${UNITS.find((u) => u.id === calc.slice(5))?.label ?? ''}」10問`
+          : (CHOICE_KINDS as string[]).includes(calc)
           ? `数学「${CHOICE_INFO[calc as keyof typeof CHOICE_INFO].label}」10問`
           : `数学「${CALC_INFO[calc as keyof typeof CALC_INFO]?.label}」20問`
         : subject === 'social' && socialMode === 'geo'
@@ -232,7 +234,7 @@ function HomeworkTab({ words }: { words: Word[] }) {
       )}
       {subject === 'math' && (
         <div className="seg wrap">
-          {[...CALC_KINDS.map((k) => [k, CALC_INFO[k].label]), ...CHOICE_KINDS.map((k) => [k, CHOICE_INFO[k].label])].map(([k, l]) => (
+          {[...CALC_KINDS.map((k) => [k, CALC_INFO[k].label]), ...CHOICE_KINDS.map((k) => [k, CHOICE_INFO[k].label]), ...units.map((u) => [`unit:${u.id}`, `${u.grade} ${u.label}`])].map(([k, l]) => (
             <button key={k} className={calc === k ? 'on' : ''} onClick={() => setCalc(k)}>
               {l}
             </button>

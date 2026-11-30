@@ -33,11 +33,11 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   gpref: { label: '県名あて', detail: '地図の赤い県の名前', pts: 15 },
   gcap: { label: '県庁所在地', detail: '県名から県庁所在地', pts: 15 },
   gfact: { label: '地域の特色', detail: '自然・産業・文化の一問一答', pts: 20 },
-  qa: { label: '一問一答', detail: '選んだ単元から', pts: 15 },
+  qa: { label: '単元から', detail: '選んだ単元（教科書の章）から', pts: 15 },
 }
 export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
   english: ['en2ja', 'listen', 'ja2en', 'spell'],
-  math: ['kuku', 'addsub', 'muldiv', 'signed', 'eq', 'frac', 'expr', 'prob', 'pcond', 'preason', 'pcorr'],
+  math: ['kuku', 'addsub', 'muldiv', 'signed', 'eq', 'frac', 'expr', 'prob', 'pcond', 'preason', 'pcorr', 'qa'],
   social: ['gpref', 'gcap', 'gfact', 'qa'],
   science: ['qa'],
   japanese: ['qa'],
@@ -230,14 +230,22 @@ export interface BQuestion {
 const canAsk = (w: Word, k: BattleKind) => (k === 'spell' ? supports(w, 'spell') : supports(w, 'en2ja'))
 
 /** 数学（計算）の問題の列 */
-export function makeMathStream(kinds: BattleKind[]) {
+export function makeMathStream(kinds: BattleKind[], units: string[] = []) {
   let key = 0
-  const ks = kinds.filter((k) => SUBJECT_KINDS.math.includes(k))
+  const ks = kinds.filter((k) => SUBJECT_KINDS.math.includes(k) && (k !== 'qa' || units.length > 0))
+  const recent: string[] = []
   const isProof = (k: BattleKind): k is ProofKind => k === 'pcond' || k === 'preason' || k === 'pcorr'
   let last = ''
   return function next(): BQuestion {
     const kind = ks[Math.floor(Math.random() * ks.length)] ?? 'kuku'
     key++
+    if (kind === 'qa') {
+      let u = makeUnitQ(units)
+      for (let i = 0; i < 8 && recent.includes(u.key); i++) u = makeUnitQ(units)
+      recent.push(u.key)
+      if (recent.length > 8) recent.shift()
+      return { key, kind: 'qa', unitq: u, options: u.choices, answer: u.answer }
+    }
     if (isProof(kind)) {
       // 同じ問題が続かないように
       let proof = makeProof(kind)
