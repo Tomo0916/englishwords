@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
+import { AWARD_GROUP_LABEL, type AwardGroup, type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
 import { SUBJECT_LABEL } from '../battle'
 import { Avatar } from '../avatar/Avatar'
-import { Rocket, ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
+import { Rocket, ChevronRight, Clock, Crown, Flag, Flame, Medal, Shield, Sparkles, Star, Swords, Target, Trophy, Users, Zap } from '../icons'
 
 /** 順位の一覧（チーム戦は平均点、個人戦は点数）。big はプロジェクター用 */
 export function RankList({ b, big = false, limit }: { b: Battle; big?: boolean; limit?: number }) {
@@ -68,32 +68,63 @@ export function BattleBanner({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
-const AWARD_ICON: Record<string, typeof Crown> = { mvp: Crown, correct: Trophy, streak: Flame, accuracy: Target, challenge: Zap, comeback: Rocket }
+const AWARD_ICON: Record<string, typeof Crown> = {
+  mvp: Crown,
+  correct: Trophy,
+  streak: Flame,
+  accuracy: Target,
+  challenge: Zap,
+  comeback: Rocket,
+  firsthalf: Clock,
+  spurt: Rocket,
+  first: Flag,
+  bigshot: Star,
+  lucky: Sparkles,
+  shield: Shield,
+}
+const GROUP_ICON: Record<AwardGroup, typeof Crown> = { main: Medal, special: Sparkles, genre: Star, team: Users }
 
-/** MVP の表彰（毎回の結果で。1位以外の人にも光が当たるよう、賞をいくつか用意） */
+/** 表彰（毎回の結果で。1位以外の人にも光が当たるよう、いろいろな部門で） */
 export function Awards({ b, big = false }: { b: Battle; big?: boolean }) {
   const list = awards(b)
   if (!list.length) return null
+  const groups = (['main', 'special', 'genre', 'team'] as AwardGroup[]).filter((g) => list.some((a) => a.group === g))
   return (
     <section className={`awards ${big ? 'big' : ''}`}>
       <h3>
         <Medal size={big ? 30 : 20} /> 表彰
       </h3>
-      <div className="award-grid">
-        {list.map((a, i) => {
-          const Icon = AWARD_ICON[a.key] ?? Medal
-          return (
-            <div key={a.key} className={`award ${a.key} ${a.me ? 'me' : ''} ${b.mode === 'team' ? `t${a.team}` : ''}`} style={{ animationDelay: `${i * (big ? 0.6 : 0.15)}s` }}>
-              <Icon size={big ? 34 : 22} />
-              <b className="award-title">{a.title}</b>
-              <Avatar value={a.avatar} size={big ? 72 : 44} />
-              <span className="award-name">{a.name}{a.me ? '（あなた）' : ''}</span>
-              <span className="award-value">{a.value}</span>
-              <small>{a.desc}</small>
+      {groups.map((g) => {
+        const GIcon = GROUP_ICON[g]
+        return (
+          <div key={g} className="award-group">
+            <h4>
+              <GIcon size={big ? 22 : 16} /> {AWARD_GROUP_LABEL[g]}
+            </h4>
+            <div className="award-grid">
+              {list
+                .filter((a) => a.group === g)
+                .map((a) => {
+                  const Icon = AWARD_ICON[a.key] ?? (g === 'team' ? Users : Star)
+                  const i = list.indexOf(a)
+                  return (
+                    <div key={a.key} className={`award ${a.key} ${a.me ? 'me' : ''} ${b.mode === 'team' ? `t${a.team}` : ''}`} style={{ animationDelay: `${i * (big ? 0.6 : 0.15)}s` }}>
+                      <Icon size={big ? 34 : 22} />
+                      <b className="award-title">{a.title}</b>
+                      <Avatar value={a.avatar} size={big ? 72 : 44} />
+                      <span className="award-name">
+                        {a.name}
+                        {a.me ? '（あなた）' : ''}
+                      </span>
+                      <span className="award-value">{a.value}</span>
+                      <small>{a.desc}</small>
+                    </div>
+                  )
+                })}
             </div>
-          )
-        })}
-      </div>
+          </div>
+        )
+      })}
     </section>
   )
 }

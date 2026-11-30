@@ -47,6 +47,12 @@ alter table public.battle_players add column if not exists shields int not null 
 alter table public.battle_players add column if not exists mult numeric not null default 1;
 alter table public.battle_players add column if not exists half_score int;
 alter table public.battle_players add column if not exists lucky int not null default 0;
+-- 表彰を増やすための記録（ラストスパート・シールド・一番乗り・1問の最高点・種類ごとの正解数）
+alter table public.battle_players add column if not exists last_pts int not null default 0;
+alter table public.battle_players add column if not exists shield_saves int not null default 0;
+alter table public.battle_players add column if not exists first_at timestamptz;
+alter table public.battle_players add column if not exists max_add int not null default 0;
+alter table public.battle_players add column if not exists kind_correct jsonb not null default '{}'::jsonb;
 
 -- 強さ（ハンデ用）。教科ごと。1000 がふつう
 create table if not exists public.ratings (
@@ -147,7 +153,11 @@ begin
         'best_streak', case when v_hidden and p.user_id <> v_me then null else p.best_streak end,
         'half_score', case when v_phase in ('done', 'closed') then p.half_score end,
         'mult', p.mult,
-        'shields', case when p.user_id = v_me then p.shields end
+        'shields', case when p.user_id = v_me then p.shields end,
+        -- 表彰用（終わってから見せる）
+        'stats', case when v_phase in ('done', 'closed') then jsonb_build_object(
+          'lucky', p.lucky, 'last_pts', p.last_pts, 'shield_saves', p.shield_saves,
+          'first_ms', (extract(epoch from (p.first_at - b.start_at)) * 1000)::int, 'max_add', p.max_add, 'kinds', p.kind_correct) end
       ) order by p.joined_at)
       from public.battle_players p where p.battle_id = b.id), '[]'::jsonb)
   );
@@ -210,6 +220,7 @@ declare
   v_last boolean := false;
   v_got boolean := false;
   v_used boolean := false;
+  v_end_zone boolean;
 begin
   if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
   select * into b from public.battles where id = p_id;
@@ -222,13 +233,14 @@ begin
   if not found then return null; end if;
   -- 折り返し地点の点数（大逆転賞に使う）
   if p.half_score is null and now() >= b.start_at + (b.end_at - b.start_at) / 2 then p.half_score := p.score; end if;
+  v_end_zone := now() > b.end_at - interval '30 seconds';
   if p_correct then
     p.streak := p.streak + 1;
     v_add := public.battle_points(p_kind) + case when p.streak % 3 = 0 then 5 else 0 end;
     if b.fun then
       -- ラッキー問題（10%で2倍）・ラストチャンス（最後の30秒は2倍）・5連続ごとにシールド
       if random() < 0.1 then v_lucky := true; v_add := v_add * 2; p.lucky := p.lucky + 1; end if;
-      if now() > b.end_at - interval '30 seconds' then v_last := true; v_add := v_add * 2; end if;
+      if v_end_zone then v_last := true; v_add := v_add * 2; end if;
       if p.streak % 5 = 0 and p.shields < 2 then v_got := true; p.shields := p.shields + 1; end if;
     end if;
     v_add := round(v_add * p.mult);
@@ -247,7 +259,12 @@ begin
     best_streak = greatest(best_streak, p.streak),
     shields = p.shields,
     lucky = p.lucky,
-    half_score = p.half_score
+    half_score = p.half_score,
+    last_pts = last_pts + case when v_end_zone then v_add else 0 end,
+    shield_saves = shield_saves + case when v_used then 1 else 0 end,
+    first_at = case when p_correct and first_at is null then now() else first_at end,
+    max_add = greatest(max_add, v_add),
+    kind_correct = case when p_correct then jsonb_set(kind_correct, array[left(p_kind, 20)], to_jsonb(coalesce((kind_correct ->> left(p_kind, 20))::int, 0) + 1)) else kind_correct end
   where battle_id = p_id and user_id = auth.uid();
   return jsonb_build_object('add', v_add, 'streak', p.streak, 'lucky', v_lucky, 'last', v_last, 'shield_got', v_got, 'shield_used', v_used, 'shields', p.shields);
 end $$;

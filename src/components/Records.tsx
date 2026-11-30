@@ -18,7 +18,7 @@ import { CALC_INFO, CALC_KINDS } from '../math/calc'
 import { CHOICE_INFO, CHOICE_KINDS } from '../math/more'
 import { MODE_LABEL } from '../quiz'
 import { GEO_INFO, REGIONS } from '../social/geo'
-import { AWARD_NAME } from '../avatar/profile'
+import { awardName } from '../avatar/profile'
 import { UNITS } from '../subjects/units'
 import type { Mode, Word } from '../types'
 import { ArrowLeft } from '../icons'
@@ -334,7 +334,7 @@ function HistoryTab() {
             )}
             {h.awards && (
               <p className="fine">
-                表彰：{h.awards.map((a) => `${AWARD_NAME[a.key] ?? a.key} ${playerName(a.email)}`).join('、')}
+                表彰：{h.awards.map((a) => `${awardName(a.key)} ${playerName(a.email)}`).join('、')}
               </p>
             )}
           </li>

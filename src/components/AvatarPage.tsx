@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AV, AV_EMPTY_CELLS, AV_TEMPLATES, PALETTE, SPECIAL, SPECIAL_NEED, TEMPLATE_LABEL, avCells, avCss, avEncode, avFill, specialsIn } from '../avatar/av'
 import { Avatar } from '../avatar/Avatar'
-import { AWARD_NAME, DEFAULT_AVATAR, TITLES, loadProfile, saveProfile, trophyCount, useProfile } from '../avatar/profile'
+import { awardName, DEFAULT_AVATAR, TITLES, loadProfile, saveProfile, trophyCount, useProfile } from '../avatar/profile'
 import { ArrowLeft, BookOpen, Brush, ChevronRight, Lock, Shield, Sword, Trophy, Wand } from '../icons'
 import { GEAR, TIERS, type CheckSubject, type CheckUnit, checkUnits, levelOf, tierOf } from '../checks'
 import { SUBJECT_NAME } from '../activity'
@@ -226,7 +226,7 @@ export function AvatarPage({ words, onBack }: { words: Word[] | null; onBack: ()
           <ul className="award-tally">
             {Object.entries(prof.awards).map(([k, n]) => (
               <li key={k}>
-                <b>{AWARD_NAME[k] ?? k}</b> × {n}
+                <b>{awardName(k)}</b> × {n}
               </li>
             ))}
           </ul>

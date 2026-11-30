@@ -64,6 +64,15 @@ export interface Player {
   lv?: number
   mult?: number
   shields?: number | null
+  /** 表彰用の記録（終わってから届く） */
+  stats?: {
+    lucky?: number
+    last_pts?: number
+    shield_saves?: number
+    first_ms?: number | null
+    max_add?: number
+    kinds?: Record<string, number>
+  } | null
 }
 
 export interface Battle {
@@ -349,8 +358,12 @@ export const mmss = (ms: number) => {
 
 // ---------- MVP ----------
 
+export type AwardGroup = 'main' | 'special' | 'genre' | 'team'
+export const AWARD_GROUP_LABEL: Record<AwardGroup, string> = { main: 'メインの賞', special: 'とくべつ賞', genre: '問題の種類の王', team: 'チームの柱' }
+
 export interface Award {
   key: string
+  group: AwardGroup
   avatar?: string | null
   title: string
   desc: string
@@ -361,24 +374,52 @@ export interface Award {
   team: number
 }
 
-/** 結果から賞を決める。同じ人が取りすぎないよう、1人2つまで（3つ目はその部門の2番目の人へ） */
+/** 賞の名前（記録・マイページで使う。種類の王・チームの柱は key から作る） */
+export function awardName(key: string) {
+  if (key.startsWith('k_')) return `${KIND_INFO[key.slice(2) as BattleKind]?.label ?? key.slice(2)}王`
+  if (/^team\d$/.test(key)) return `${teamName(Number(key.slice(4)))}の柱`
+  return AWARD_TITLE[key] ?? key
+}
+export const AWARD_TITLE: Record<string, string> = {
+  mvp: 'MVP',
+  correct: '正解王',
+  streak: '連続正解賞',
+  accuracy: 'ノーミス賞',
+  challenge: 'チャレンジ賞',
+  comeback: '大逆転賞',
+  firsthalf: '前半リード賞',
+  spurt: 'ラストスパート賞',
+  first: '一番乗り賞',
+  bigshot: 'ビッグショット賞',
+  lucky: 'ラッキー賞',
+  shield: '鉄壁賞',
+}
+
+/**
+ * 結果から賞を決める。同じ人が取りすぎないよう、メインととくべつ賞は1人2つまで（その部門の次の人へ）。
+ * 問題の種類の王・チームの柱は、その中でいちばんの人に。
+ */
 export function awards(b: Battle): Award[] {
   const ps = b.players.filter((p) => (p.answered ?? 0) > 0)
   if (!ps.length) return []
   const count = new Map<string, number>()
   const out: Award[] = []
-  const give = (key: string, title: string, desc: string, score: (p: Player) => number, show: (p: Player) => string, ok: (p: Player) => boolean = () => true) => {
-    const cand = ps.filter((p) => ok(p) && score(p) > 0).sort((a, c) => score(c) - score(a) || (c.score ?? 0) - (a.score ?? 0))
-    const pick = cand.find((p) => (count.get(p.user_id) ?? 0) < 2) ?? cand[0]
+  const give = (group: AwardGroup, key: string, desc: string, score: (p: Player) => number, show: (p: Player) => string, ok: (p: Player) => boolean = () => true, from: Player[] = ps, limit = true) => {
+    const cand = from.filter((p) => ok(p) && score(p) > 0).sort((a, c) => score(c) - score(a) || (c.score ?? 0) - (a.score ?? 0))
+    const pick = (limit ? cand.find((p) => (count.get(p.user_id) ?? 0) < 2) : null) ?? cand[0]
     if (!pick) return
-    count.set(pick.user_id, (count.get(pick.user_id) ?? 0) + 1)
-    out.push({ key, avatar: pick.avatar, title, desc, name: playerName(pick.email), userId: pick.user_id, value: show(pick), me: pick.me, team: pick.team })
+    if (limit) count.set(pick.user_id, (count.get(pick.user_id) ?? 0) + 1)
+    // 上の人がほかの賞をとっていて次の人に回ったときは、そう書く（「いちばん」がうそにならないように）
+    const passed = pick !== cand[0] && score(pick) !== score(cand[0])
+    out.push({ key, group, avatar: pick.avatar, title: awardName(key), desc: passed ? `${desc}（ほかの賞をとった人をのぞいて）` : desc, name: playerName(pick.email), userId: pick.user_id, value: show(pick), me: pick.me, team: pick.team })
   }
-  give('mvp', 'MVP', 'いちばん多く点を取った人', (p) => p.score ?? 0, (p) => `${p.score}点`)
-  give('correct', '正解王', 'いちばん多く正解した人', (p) => p.correct ?? 0, (p) => `${p.correct}問正解`)
-  give('streak', '連続正解賞', 'いちばん長く連続で正解した人', (p) => p.best_streak ?? 0, (p) => `${p.best_streak}連続`, (p) => (p.best_streak ?? 0) >= 3)
-  give('accuracy', 'ノーミス賞', '正解率がいちばん高い人（5問以上）', (p) => (p.correct ?? 0) / (p.answered ?? 1), (p) => `${Math.round(((p.correct ?? 0) / (p.answered ?? 1)) * 100)}%`, (p) => (p.answered ?? 0) >= 5)
-  give('challenge', 'チャレンジ賞', 'いちばん多く問題に挑戦した人', (p) => p.answered ?? 0, (p) => `${p.answered}問`)
+  const st = (p: Player) => p.stats ?? {}
+  // ---- メインの賞 ----
+  give('main', 'mvp', 'いちばん多く点を取った人', (p) => p.score ?? 0, (p) => `${p.score}点`)
+  give('main', 'correct', 'いちばん多く正解した人', (p) => p.correct ?? 0, (p) => `${p.correct}問正解`)
+  give('main', 'streak', 'いちばん長く連続で正解した人', (p) => p.best_streak ?? 0, (p) => `${p.best_streak}連続`, (p) => (p.best_streak ?? 0) >= 3)
+  give('main', 'accuracy', '正解率がいちばん高い人（5問以上）', (p) => (p.correct ?? 0) / (p.answered ?? 1), (p) => `${Math.round(((p.correct ?? 0) / (p.answered ?? 1)) * 100)}%`, (p) => (p.answered ?? 0) >= 5)
+  give('main', 'challenge', 'いちばん多く問題に挑戦した人', (p) => p.answered ?? 0, (p) => `${p.answered}問`)
   // 大逆転賞：折り返し地点の順位から、いちばん順位を上げた人（2つ以上）
   if (ps.length >= 3) {
     const rankBy = (f: (p: Player) => number) => {
@@ -388,7 +429,25 @@ export function awards(b: Battle): Award[] {
     const half = rankBy((p) => p.half_score ?? 0)
     const fin = rankBy((p) => p.score ?? 0)
     const up = (p: Player) => half.get(p.user_id)! - fin.get(p.user_id)!
-    give('comeback', '大逆転賞', '折り返し地点から、いちばん順位を上げた人', up, (p) => `${half.get(p.user_id)}位 → ${fin.get(p.user_id)}位`, (p) => up(p) >= 2)
+    give('main', 'comeback', '折り返し地点から、いちばん順位を上げた人', up, (p) => `${half.get(p.user_id)}位 → ${fin.get(p.user_id)}位`, (p) => up(p) >= 2)
   }
+  // ---- とくべつ賞 ----
+  give('special', 'firsthalf', '前半（折り返しまで）にいちばん点を取った人', (p) => p.half_score ?? 0, (p) => `前半 ${p.half_score}点`)
+  give('special', 'spurt', '最後の30秒でいちばん点を取った人', (p) => st(p).last_pts ?? 0, (p) => `ラスト30秒で ${st(p).last_pts}点`)
+  // 一番乗り：いちばん早く最初の正解をした人（早いほど高い点にする）
+  give('special', 'first', 'スタートしていちばん早く正解した人', (p) => (st(p).first_ms != null ? 1e7 - st(p).first_ms! : 0), (p) => `${((st(p).first_ms ?? 0) / 1000).toFixed(1)}秒`)
+  give('special', 'bigshot', '1問でいちばん大きな点を取った人', (p) => st(p).max_add ?? 0, (p) => `1問で ${st(p).max_add}点`, (p) => (st(p).max_add ?? 0) > 0)
+  give('special', 'lucky', 'ラッキー問題（2倍）をいちばん多く引いた人', (p) => st(p).lucky ?? 0, (p) => `ラッキー ${st(p).lucky}回`)
+  give('special', 'shield', 'シールドでいちばん多く連続正解を守った人', (p) => st(p).shield_saves ?? 0, (p) => `${st(p).shield_saves}回ガード`)
+  // ---- 問題の種類の王（2種類以上のとき） ----
+  const kinds = b.kinds.filter((k) => ps.some((p) => (st(p).kinds?.[k] ?? 0) > 0))
+  if (kinds.length >= 2)
+    for (const k of kinds) give('genre', `k_${k}`, `「${KIND_INFO[k]?.label ?? k}」でいちばん多く正解した人`, (p) => st(p).kinds?.[k] ?? 0, (p) => `${st(p).kinds?.[k]}問正解`, () => true, ps, false)
+  // ---- チームの柱（チーム戦） ----
+  if (b.mode === 'team')
+    for (let t = 0; t < b.teams; t++) {
+      const ms = ps.filter((p) => p.team === t)
+      if (ms.length >= 2) give('team', `team${t}`, `${teamName(t)}でいちばん点を取った人`, (p) => p.score ?? 0, (p) => `${p.score}点`, () => true, ms, false)
+    }
   return out
 }
