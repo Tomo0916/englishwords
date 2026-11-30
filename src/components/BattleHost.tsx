@@ -8,6 +8,7 @@ import {
   TEAM_NAMES,
   adminAwards,
   adminClose,
+  adminFinalize,
   awards,
   adminCreate,
   adminFinish,
@@ -16,6 +17,7 @@ import {
   adminStart,
   fetchBattle,
   isHiddenNow,
+  isLastChance,
   livePhase,
   mmss,
   msLeft,
@@ -42,8 +44,10 @@ interface Setup {
   hideLast: boolean
   /** 社会：地方（REGIONS の番号） */
   regions: number[]
+  fun: boolean
+  handicap: boolean
 }
-const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true, regions: [0] }
+const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true, regions: [0], fun: true, handicap: false }
 function loadSetup(): Setup {
   try {
     return { ...DEFAULT_SETUP, ...(JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Partial<Setup> | null) }
@@ -84,7 +88,9 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
   useEffect(() => {
     if (!b || !aggregated || sent.current === b.id) return
     sent.current = b.id
-    void adminAwards(b.id, awards(b)).catch(() => (sent.current = ''))
+    void adminAwards(b.id, awards(b))
+      .then(() => adminFinalize(b.id))
+      .catch(() => (sent.current = ''))
   }, [aggregated, b])
 
   const act = async (f: () => Promise<Battle | null | void>) => {
@@ -178,6 +184,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
         <>
           <div className={`host-timer ${msLeft(b) < 10_000 ? 'hurry' : ''}`}>{mmss(msLeft(b))}</div>
           {isHiddenNow(b) && <p className="host-secret">最後の1分！ 順位はひみつ</p>}
+          {isLastChance(b) && <p className="host-secret last">ラストチャンス！ 正解すると点数2倍</p>}
           <RankList b={b} big limit={b.mode === 'solo' ? 10 : undefined} />
           <div className="row host-actions">
             <button
@@ -358,10 +365,22 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         </label>
       </section>
 
+      <section>
+        <h3>ゲームのルール</h3>
+        <label className="toggle">
+          <input type="checkbox" checked={s.fun} onChange={(e) => set({ fun: e.target.checked })} />
+          運の要素：ラッキー問題（ときどき点数2倍）・ラストチャンス（最後の30秒は2倍）・シールド（5連続正解でもらえ、ミスしても連続が切れない）
+        </label>
+        <label className="toggle">
+          <input type="checkbox" checked={s.handicap} onChange={(e) => set({ handicap: e.target.checked })} />
+          ハンデ：これまでのバトルの成績に合わせて、得点の倍率を0.7〜1.3倍にする（得意な子は低め）
+        </label>
+      </section>
+
       <button
         className="primary big-btn"
         disabled={!ok || busy}
-        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : s.subject === 'social' ? s.regions : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title })}
+        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : s.subject === 'social' ? s.regions : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title, fun: s.fun, handicap: s.handicap })}
       >
         バトルを開く（参加の受付を始める）
       </button>

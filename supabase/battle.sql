@@ -34,6 +34,24 @@ create table if not exists public.battle_players (
   primary key (battle_id, user_id)
 );
 alter table public.battle_players enable row level security;
+-- ゲーム要素（あとから足した列）
+alter table public.battles add column if not exists fun boolean not null default true;
+alter table public.battles add column if not exists handicap boolean not null default false;
+alter table public.battles add column if not exists finalized boolean not null default false;
+alter table public.battle_players add column if not exists shields int not null default 0;
+alter table public.battle_players add column if not exists mult numeric not null default 1;
+alter table public.battle_players add column if not exists half_score int;
+alter table public.battle_players add column if not exists lucky int not null default 0;
+
+-- 強さ（ハンデ用）。教科ごと。1000 がふつう
+create table if not exists public.ratings (
+  user_id uuid not null,
+  subject text not null,
+  rating numeric not null default 1000,
+  games int not null default 0,
+  primary key (user_id, subject)
+);
+alter table public.ratings enable row level security;
 
 -- アバター・称号（見た目だけ。全教科で共通）
 create table if not exists public.profiles (
@@ -95,7 +113,7 @@ begin
   v_phase := public.battle_phase(b);
   v_hidden := b.hide_last and v_phase = 'run' and now() > b.end_at - interval '60 seconds';
   return jsonb_build_object(
-    'id', b.id, 'subject', b.subject, 'status', b.status, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
+    'id', b.id, 'subject', b.subject, 'status', b.status, 'fun', b.fun, 'handicap', b.handicap, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
     'word_ids', to_jsonb(b.word_ids), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
     'start_at', b.start_at, 'end_at', b.end_at, 'now', now(), 'hidden', v_hidden,
     'players', coalesce((
@@ -106,7 +124,10 @@ begin
         'score', case when v_hidden and p.user_id <> v_me then null else p.score end,
         'answered', case when v_hidden and p.user_id <> v_me then null else p.answered end,
         'correct', case when v_hidden and p.user_id <> v_me then null else p.correct end,
-        'best_streak', case when v_hidden and p.user_id <> v_me then null else p.best_streak end
+        'best_streak', case when v_hidden and p.user_id <> v_me then null else p.best_streak end,
+        'half_score', case when v_phase in ('done', 'closed') then p.half_score end,
+        'mult', p.mult,
+        'shields', case when p.user_id = v_me then p.shields end
       ) order by p.joined_at)
       from public.battle_players p where p.battle_id = b.id), '[]'::jsonb)
   );
@@ -149,8 +170,11 @@ begin
       order by (select count(*) from public.battle_players p where p.battle_id = p_id and p.team = t), t
       limit 1;
     end if;
-    insert into public.battle_players (battle_id, user_id, email, team)
-    values (p_id, auth.uid(), lower(auth.jwt() ->> 'email'), v_team);
+    insert into public.battle_players (battle_id, user_id, email, team, mult)
+    values (p_id, auth.uid(), lower(auth.jwt() ->> 'email'), v_team,
+      case when b.handicap then
+        round(least(1.3, greatest(0.7, 1000 / coalesce((select rating from public.ratings r where r.user_id = auth.uid() and r.subject = b.subject), 1000))), 2)
+      else 1 end);
   end if;
   return public.battle_view(p_id);
 end $$;
@@ -161,7 +185,11 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   b public.battles;
   p public.battle_players;
-  v_add int := 0;
+  v_add numeric := 0;
+  v_lucky boolean := false;
+  v_last boolean := false;
+  v_got boolean := false;
+  v_used boolean := false;
 begin
   if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
   select * into b from public.battles where id = p_id;
@@ -172,25 +200,42 @@ begin
   if not (p_kind = any (b.kinds)) then return null; end if;
   select * into p from public.battle_players where battle_id = p_id and user_id = auth.uid() for update;
   if not found then return null; end if;
+  -- 折り返し地点の点数（大逆転賞に使う）
+  if p.half_score is null and now() >= b.start_at + (b.end_at - b.start_at) / 2 then p.half_score := p.score; end if;
   if p_correct then
     p.streak := p.streak + 1;
     v_add := public.battle_points(p_kind) + case when p.streak % 3 = 0 then 5 else 0 end;
+    if b.fun then
+      -- ラッキー問題（10%で2倍）・ラストチャンス（最後の30秒は2倍）・5連続ごとにシールド
+      if random() < 0.1 then v_lucky := true; v_add := v_add * 2; p.lucky := p.lucky + 1; end if;
+      if now() > b.end_at - interval '30 seconds' then v_last := true; v_add := v_add * 2; end if;
+      if p.streak % 5 = 0 and p.shields < 2 then v_got := true; p.shields := p.shields + 1; end if;
+    end if;
+    v_add := round(v_add * p.mult);
   else
-    p.streak := 0;
+    if b.fun and p.shields > 0 then
+      v_used := true; p.shields := p.shields - 1; -- シールド：連続正解が切れない
+    else
+      p.streak := 0;
+    end if;
   end if;
   update public.battle_players set
     score = score + v_add,
     answered = answered + 1,
     correct = correct + case when p_correct then 1 else 0 end,
     streak = p.streak,
-    best_streak = greatest(best_streak, p.streak)
+    best_streak = greatest(best_streak, p.streak),
+    shields = p.shields,
+    lucky = p.lucky,
+    half_score = p.half_score
   where battle_id = p_id and user_id = auth.uid();
-  return jsonb_build_object('add', v_add, 'streak', p.streak);
+  return jsonb_build_object('add', v_add, 'streak', p.streak, 'lucky', v_lucky, 'last', v_last, 'shield_got', v_got, 'shield_used', v_used, 'shields', p.shields);
 end $$;
 
 -- ---------- 講師用 ----------
 drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text);
-create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text, p_subject text default 'english')
+drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text, text);
+create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text, p_subject text default 'english', p_fun boolean default true, p_handicap boolean default false)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_id uuid;
@@ -199,8 +244,8 @@ begin
   if p_subject = 'english' and coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
   if coalesce(array_length(p_kinds, 1), 0) = 0 then raise exception '問題の種類を選んでください'; end if;
   update public.battles set status = 'closed' where status <> 'closed';
-  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject)
-  values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'))
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap)
+  values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'), coalesce(p_fun, true), coalesce(p_handicap, false))
   returning id into v_id;
   -- 古いバトル（1年より前）は消す（表彰の記録も一緒に消える）
   delete from public.battles where created_at < now() - interval '365 days';
@@ -270,6 +315,29 @@ begin
       on conflict (battle_id, key) do update set user_id = excluded.user_id;
     end if;
   end loop;
+end $$;
+
+-- 講師：結果を強さ（ハンデ用）に反映する（1回だけ）
+create or replace function public.admin_battle_finalize(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  b public.battles;
+  v_avg numeric;
+  p record;
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  select * into b from public.battles where id = p_id for update;
+  if not found or b.finalized or b.status <> 'run' or now() < b.end_at then return; end if;
+  select avg(score) into v_avg from public.battle_players where battle_id = p_id and answered > 0;
+  if coalesce(v_avg, 0) > 0 then
+    for p in select user_id, score from public.battle_players where battle_id = p_id and answered > 0 loop
+      insert into public.ratings (user_id, subject, rating, games)
+      values (p.user_id, b.subject, round(0.75 * 1000 + 0.25 * least(3000, p.score / v_avg * 1000)), 1)
+      on conflict (user_id, subject) do update
+        set rating = round(0.75 * public.ratings.rating + 0.25 * least(3000, p.score / v_avg * 1000)), games = public.ratings.games + 1;
+    end loop;
+  end if;
+  update public.battles set finalized = true where id = p_id;
 end $$;
 
 -- 自分のアバター・称号・これまでの表彰

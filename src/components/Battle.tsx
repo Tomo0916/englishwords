@@ -9,6 +9,7 @@ import {
   STREAK_BONUS,
   fetchBattle,
   isHiddenNow,
+  isLastChance,
   joinBattle,
   livePhase,
   makeQuestionStream,
@@ -24,7 +25,7 @@ import { record } from '../progress'
 import { normalize, meaningText, posText } from '../quiz'
 import { playWord, prefetchWords, stopSpeaking } from '../speech'
 import type { Word } from '../types'
-import { ArrowLeft, Flame, Trophy, Volume2 } from '../icons'
+import { ArrowLeft, Flame, Shield, Sparkles, Trophy, Volume2 } from '../icons'
 import { Awards, RankList } from './BattleParts'
 import { Avatar } from '../avatar/Avatar'
 import { loadProfile, titleLabel } from '../avatar/profile'
@@ -141,6 +142,8 @@ function Lobby({ b }: { b: B }) {
           {b.kinds.map((k) => `${KIND_INFO[k].label} ${KIND_INFO[k].pts}点`).join('・')}
         </li>
         <li>3問続けて正解するたびに +{STREAK_BONUS}点。まちがえると1秒止まります。</li>
+        {b.fun !== false && <li>ときどき「ラッキー問題」（点数2倍）。最後の30秒は「ラストチャンス」（点数2倍）。5問連続正解で「シールド」がもらえ、ミスしても連続が切れません。</li>}
+        {b.handicap && me?.mult != null && Number(me.mult) !== 1 && <li>ハンデ：あなたの得点は ×{Number(me.mult).toFixed(2)} になります。</li>}
         {b.mode === 'team' && <li>チームの順位は、メンバーの平均点で決まります。</li>}
         {b.hide_last && b.sec > 90 && <li>最後の1分は順位がひみつになります。</li>}
       </ul>
@@ -163,7 +166,7 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
   const [chosen, setChosen] = useState<string | null>(null)
   const [score, setScore] = useState(() => b.players.find((p) => p.me)?.score ?? 0)
   const [streak, setStreak] = useState(0)
-  const [pop, setPop] = useState<{ n: number; text: string } | null>(null)
+  const [pop, setPop] = useState<{ n: number; text: string; lucky?: boolean } | null>(null)
   const answered = chosen != null
   const left = msLeft(b)
 
@@ -172,24 +175,29 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
     setQ(next())
   }, [next])
 
+  const [shields, setShields] = useState(() => b.players.find((p) => p.me)?.shields ?? 0)
   const answer = (value: string, correct: boolean) => {
     if (answered) return
     setChosen(value)
-    void sendAnswer(b.id, q.kind, correct)
+    const shielded = !correct && b.fun !== false && shields > 0
+    // 点数はサーバーが決める（ラッキー・ラストチャンス・ハンデがあるため）。表示は返事が来てから
+    void sendAnswer(b.id, q.kind, correct).then((r) => {
+      if (!r) return
+      setShields(r.shields ?? 0)
+      if (r.add) setScore((x) => x + r.add)
+      const tags = [r.lucky && 'ラッキー！×2', r.last && 'ラストチャンス×2', r.shield_got && 'シールドGET', r.shield_used && 'シールドで守った！'].filter(Boolean)
+      if (r.add || tags.length) setPop({ n: Date.now(), text: `${r.add ? `+${r.add}` : ''}${r.streak >= 3 && correct && r.streak % 3 === 0 ? `  ${r.streak}連続！` : ''}${tags.length ? `\n${tags.join(' ')}` : ''}`, lucky: !!r.lucky })
+    })
     if (correct) {
-      const s = streak + 1
-      const add = KIND_INFO[q.kind].pts + (s % 3 === 0 ? STREAK_BONUS : 0)
-      setStreak(s)
-      setScore((x) => x + add)
-      setPop({ n: Date.now(), text: s % 3 === 0 ? `+${add}  ${s}連続！` : `+${add}` })
+      setStreak((s) => s + 1)
       setTimeout(goNext, 450)
     } else {
-      setStreak(0)
+      if (!shielded) setStreak(0)
       if (q.word) {
         record(q.word.id, false) // まちがえた単語は「苦手」に入る
         onWrong(q.word.id)
       }
-      setTimeout(goNext, PENALTY_MS + (q.proof ? 2600 : q.geo ? 1400 : 400))
+      setTimeout(goNext, (shielded ? 300 : PENALTY_MS) + (q.proof ? 2600 : q.geo ? 1400 : 400))
     }
   }
 
@@ -211,6 +219,12 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
           <b>{score}</b>点
         </div>
         <div className={`hud-streak ${streak >= 2 ? 'hot' : ''}`}>
+          {shields > 0 && (
+            <span className="hud-shield" title="シールド：ミスしても連続が切れない">
+              <Shield size={16} />
+              {shields > 1 ? shields : ''}
+            </span>
+          )}
           <Flame size={18} /> {streak}
         </div>
       </div>
@@ -224,8 +238,13 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
           </span>
         ) : null}
       </div>
+      {isLastChance(b) && (
+        <div className="last-chance">
+          <Sparkles size={16} /> ラストチャンス！ 正解すると点数2倍
+        </div>
+      )}
       {pop && (
-        <div key={pop.n} className="score-pop">
+        <div key={pop.n} className={`score-pop ${pop.lucky ? 'lucky' : ''}`}>
           {pop.text}
         </div>
       )}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
 import { Avatar } from '../avatar/Avatar'
-import { ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
+import { Rocket, ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
 
 /** 順位の一覧（チーム戦は平均点、個人戦は点数）。big はプロジェクター用 */
 export function RankList({ b, big = false, limit }: { b: Battle; big?: boolean; limit?: number }) {
@@ -67,7 +67,7 @@ export function BattleBanner({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
-const AWARD_ICON: Record<string, typeof Crown> = { mvp: Crown, correct: Trophy, streak: Flame, accuracy: Target, challenge: Zap }
+const AWARD_ICON: Record<string, typeof Crown> = { mvp: Crown, correct: Trophy, streak: Flame, accuracy: Target, challenge: Zap, comeback: Rocket }
 
 /** MVP の表彰（毎回の結果で。1位以外の人にも光が当たるよう、賞をいくつか用意） */
 export function Awards({ b, big = false }: { b: Battle; big?: boolean }) {
