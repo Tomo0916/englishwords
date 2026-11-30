@@ -307,7 +307,7 @@ export default function App() {
           <UnitsHome subject="science" intro="教科書（啓林館「未来へひろがるサイエンス」）の章ごとの一問一答。単元を選ぶと10問、「まぜる」で複数の単元をまぜられます。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
         )}
         {view.kind === 'home' && subject === 'japanese' && (
-          <UnitsHome subject="japanese" intro="漢字の読み・四字熟語・ことわざ・文法・古典の一問一答。単元を選ぶと10問。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
+          <UnitsHome subject="japanese" intro="教科書（光村図書「国語」）の文法・漢字・言葉・古典の一問一答。単元を選ぶと10問。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
         )}
         {view.kind === 'home' && subject === 'social' && <SocialHome launch={launch?.regions?.length || launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />}
         {words && view.kind === 'records' && <Records words={words} onBack={() => setView({ kind: 'admin' })} />}
