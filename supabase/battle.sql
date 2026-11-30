@@ -65,6 +65,16 @@ create table if not exists public.profiles (
 );
 alter table public.profiles enable row level security;
 
+-- 確認テストの合格（Lv と教科ごとの装備になる）
+create table if not exists public.unit_passes (
+  user_id uuid not null,
+  unit text not null,
+  best int not null default 0,
+  passed_at timestamptz not null default now(),
+  primary key (user_id, unit)
+);
+alter table public.unit_passes enable row level security;
+
 -- バトルの表彰（トロフィー）
 create table if not exists public.battle_awards (
   battle_id uuid not null references public.battles (id) on delete cascade,
@@ -124,6 +134,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'user_id', p.user_id, 'email', p.email, 'team', p.team, 'me', p.user_id = v_me,
         'avatar', (select pr.avatar from public.profiles pr where pr.user_id = p.user_id),
+        'lv', 1 + (select count(*) from public.unit_passes u where u.user_id = p.user_id),
         'title', (select pr.title from public.profiles pr where pr.user_id = p.user_id),
         'score', case when v_hidden and p.user_id <> v_me then null else p.score end,
         'answered', case when v_hidden and p.user_id <> v_me then null else p.answered end,
@@ -353,8 +364,21 @@ begin
     'avatar', (select avatar from public.profiles where user_id = auth.uid()),
     'title', (select title from public.profiles where user_id = auth.uid()),
     'awards', coalesce((select jsonb_object_agg(key, n) from (
-      select key, count(*) n from public.battle_awards where user_id = auth.uid() group by key) t), '{}'::jsonb)
+      select key, count(*) n from public.battle_awards where user_id = auth.uid() group by key) t), '{}'::jsonb),
+    'passes', coalesce((select jsonb_object_agg(unit, best) from public.unit_passes where user_id = auth.uid()), '{}'::jsonb)
   );
+end $$;
+
+-- 確認テストの結果（8割以上で合格。いちばん良い点を残す）
+create or replace function public.check_result(p_unit text, p_correct int, p_total int)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if p_total < 5 or p_correct < 0 or p_correct > p_total or p_unit !~ '^[a-z0-9_:-]{1,40}$' then return false; end if;
+  if p_correct * 10 < p_total * 8 then return false; end if;
+  insert into public.unit_passes (user_id, unit, best) values (auth.uid(), p_unit, round(p_correct * 100.0 / p_total))
+  on conflict (user_id, unit) do update set best = greatest(public.unit_passes.best, excluded.best);
+  return true;
 end $$;
 
 -- アバター・称号を保存する（形がおかしいものは受け付けない）

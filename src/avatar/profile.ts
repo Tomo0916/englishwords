@@ -8,6 +8,8 @@ export interface Profile {
   title: string | null
   /** 賞の種類 → 回数 */
   awards: Record<string, number>
+  /** 確認テストに合格した単元 → いちばん良い点（%） */
+  passes?: Record<string, number>
 }
 
 const KEY = 'profile-v1'
