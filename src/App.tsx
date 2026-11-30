@@ -11,6 +11,7 @@ import { Result } from './components/Result'
 import { WordList } from './components/WordList'
 import { Battle } from './components/Battle'
 import { MathHome } from './components/MathHome'
+import { SocialHome } from './components/SocialHome'
 import { AvatarPage } from './components/AvatarPage'
 import { Avatar } from './avatar/Avatar'
 import { loadProfile, useProfile } from './avatar/profile'
@@ -85,8 +86,12 @@ export default function App() {
   const [words, setWords] = useState<Word[] | null>(null)
   const [error, setError] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
-  const [subject, setSubjectState] = useState<'english' | 'math'>(() => (localStorage.getItem('home-subject') === 'math' ? 'math' : 'english'))
-  const setSubject = (s: 'english' | 'math') => {
+  type Sub = 'english' | 'math' | 'social'
+  const [subject, setSubjectState] = useState<Sub>(() => {
+    const v = localStorage.getItem('home-subject')
+    return v === 'math' || v === 'social' ? v : 'english'
+  })
+  const setSubject = (s: Sub) => {
     setSubjectState(s)
     try {
       localStorage.setItem('home-subject', s)
@@ -245,14 +250,15 @@ export default function App() {
         {words && view.kind === 'home' && supabase && <BattleBanner onOpen={(id) => setView({ kind: 'battle', id })} />}
         {view.kind === 'home' && (
           <div className="subject-tabs" role="tablist">
-            {(['english', 'math'] as const).map((sub) => (
+            {(['english', 'math', 'social'] as const).map((sub) => (
               <button key={sub} role="tab" aria-selected={subject === sub} className={subject === sub ? 'on' : ''} onClick={() => setSubject(sub)}>
-                {sub === 'english' ? '英語' : '数学'}
+                {sub === 'english' ? '英語' : sub === 'math' ? '数学' : '社会'}
               </button>
             ))}
           </div>
         )}
         {view.kind === 'home' && subject === 'math' && <MathHome />}
+        {view.kind === 'home' && subject === 'social' && <SocialHome />}
         {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
         {words && view.kind === 'battle' && (
           <Battle id={view.id} words={words} onExit={() => setView({ kind: 'home' })} onPractice={(ids) => start({ mode: 'en2ja', ids })} />

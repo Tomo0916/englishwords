@@ -59,7 +59,7 @@ export function BattleBanner({ onOpen }: { onOpen: (id: string) => void }) {
     <button className={`battle-banner ${phase}`} onClick={() => onOpen(b.id)}>
       <Swords size={28} />
       <span>
-        <b>{b.subject === 'math' ? '数学' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
         <small>{text}</small>
       </span>
       <ChevronRight />

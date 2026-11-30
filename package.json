@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
+    "@svg-maps/japan": "^2.0.0",
     "katex": "^0.16.47",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

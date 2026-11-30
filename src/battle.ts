@@ -5,10 +5,11 @@ import { supabase } from './supabase'
 import type { Word } from './types'
 import { type CalcKind, type CalcQ, makeCalc } from './math/calc'
 import { type ProofKind, type ProofQ, makeProof } from './math/proof'
+import { type GeoKind, type GeoQ, REGIONS, makeGeo } from './social/geo'
 
-export type Subject = 'english' | 'math'
+export type Subject = 'english' | 'math' | 'social'
 export type EnglishKind = 'en2ja' | 'listen' | 'ja2en' | 'spell'
-export type BattleKind = EnglishKind | CalcKind | ProofKind
+export type BattleKind = EnglishKind | CalcKind | ProofKind | GeoKind
 export type Phase = 'ready' | 'countdown' | 'run' | 'done' | 'closed'
 
 export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts: number }> = {
@@ -23,12 +24,16 @@ export const KIND_INFO: Record<BattleKind, { label: string; detail: string; pts:
   pcond: { label: '合同条件えらび', detail: '中2・図を見て合同条件を選ぶ', pts: 20 },
   preason: { label: '理由あて', detail: '中2・等しい理由を選ぶ', pts: 20 },
   pcorr: { label: '対応する頂点', detail: '中2・合同な三角形の対応', pts: 15 },
+  gpref: { label: '県名あて', detail: '地図の赤い県の名前', pts: 15 },
+  gcap: { label: '県庁所在地', detail: '県名から県庁所在地', pts: 15 },
+  gfact: { label: '地域の特色', detail: '自然・産業・文化の一問一答', pts: 20 },
 }
 export const SUBJECT_KINDS: Record<Subject, BattleKind[]> = {
   english: ['en2ja', 'listen', 'ja2en', 'spell'],
   math: ['kuku', 'addsub', 'muldiv', 'signed', 'pcond', 'preason', 'pcorr'],
+  social: ['gpref', 'gcap', 'gfact'],
 }
-export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学' }
+export const SUBJECT_LABEL: Record<Subject, string> = { english: '英語', math: '数学', social: '社会' }
 export const ALL_KINDS = SUBJECT_KINDS.english
 /** 3問連続正解ごとのボーナス */
 export const STREAK_BONUS = 5
@@ -161,6 +166,8 @@ export interface BQuestion {
   calc?: CalcQ
   /** 数学（証明）の問題 */
   proof?: ProofQ
+  /** 社会（地理）の問題 */
+  geo?: GeoQ
   /** 4択の選択肢（スペル・計算は空） */
   options: string[]
   answer: string
@@ -205,6 +212,22 @@ export function makeQuestionStream(words: Word[], kinds: BattleKind[], pool: Wor
     const keyOf = toEn ? (x: Word) => x.word : meaningText
     const wrong = pickDistractors(w, pool, 3, keyOf).map(keyOf)
     return { key, word: w, kind, options: shuffle([keyOf(w), ...wrong]), answer: keyOf(w) }
+  }
+}
+
+/** 社会（地理）の問題の列。地方はバトルの word_ids に番号（REGIONS の順）で入れてある */
+export function makeSocialStream(kinds: BattleKind[], regionIdx: number[]) {
+  let key = 0
+  const ks = kinds.filter((k): k is GeoKind => SUBJECT_KINDS.social.includes(k))
+  const regions = regionIdx.map((i) => REGIONS[i]?.key).filter(Boolean)
+  const recent: string[] = []
+  return function next(): BQuestion {
+    let geo = makeGeo(ks[Math.floor(Math.random() * ks.length)] ?? 'gpref', regions)
+    for (let i = 0; i < 8 && recent.includes(geo.key); i++) geo = makeGeo(ks[Math.floor(Math.random() * ks.length)] ?? 'gpref', regions)
+    recent.push(geo.key)
+    if (recent.length > 6) recent.shift()
+    key++
+    return { key, kind: geo.kind, geo, options: geo.choices, answer: geo.answer }
   }
 }
 
