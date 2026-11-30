@@ -439,5 +439,146 @@ begin
   return public.battle_view(v_id);
 end $$;
 
+-- ======================================================================
+-- 学習の記録・宿題（先生が生徒の様子を見る）
+-- ======================================================================
+create table if not exists public.assignments (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  subject text not null,
+  spec jsonb not null,
+  due date,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.assignments enable row level security;
+
+create table if not exists public.activity (
+  id bigserial primary key,
+  user_id uuid not null,
+  email text not null,
+  subject text not null,
+  kind text not null,
+  correct int not null default 0,
+  total int not null default 0,
+  ms int,
+  assignment_id uuid references public.assignments (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.activity enable row level security;
+create index if not exists activity_user_time on public.activity (user_id, created_at desc);
+
+-- 生徒：練習が1回終わるごとに記録する
+create or replace function public.log_activity(p_subject text, p_kind text, p_correct int, p_total int, p_ms int, p_assignment uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if p_total not between 1 and 500 or p_correct not between 0 and p_total then return; end if;
+  insert into public.activity (user_id, email, subject, kind, correct, total, ms, assignment_id)
+  values (auth.uid(), lower(auth.jwt() ->> 'email'), left(p_subject, 20), left(p_kind, 30), p_correct, p_total, p_ms,
+    (select id from public.assignments where id = p_assignment));
+end $$;
+
+-- 生徒：自分の記録（毎日の目標・連続記録に使う）。日本時間の日付ごと
+create or replace function public.activity_mine(p_days int default 60)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  return coalesce((
+    select jsonb_object_agg(d, n) from (
+      select to_char(created_at at time zone 'Asia/Tokyo', 'YYYY-MM-DD') d, sum(total) n
+      from public.activity where user_id = auth.uid() and created_at > now() - make_interval(days => least(p_days, 400))
+      group by 1) t), '{}'::jsonb);
+end $$;
+
+-- 生徒：いま出ている宿題と、自分がやったかどうか
+create or replace function public.assignments_mine()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title, 'subject', a.subject, 'spec', a.spec, 'due', a.due,
+      'done', exists (select 1 from public.activity x where x.assignment_id = a.id and x.user_id = auth.uid()))
+      order by a.created_at desc)
+    from public.assignments a where a.active), '[]'::jsonb);
+end $$;
+
+-- 講師：宿題を出す・しまう・一覧（だれがやったか）
+create or replace function public.admin_assignment_create(p_title text, p_subject text, p_spec jsonb, p_due date)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  insert into public.assignments (title, subject, spec, due) values (left(p_title, 80), p_subject, p_spec, p_due) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.admin_assignment_close(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  update public.assignments set active = false where id = p_id;
+end $$;
+
+create or replace function public.admin_assignment_list()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', a.id, 'title', a.title, 'subject', a.subject, 'spec', a.spec, 'due', a.due, 'active', a.active, 'created_at', a.created_at,
+      'done', coalesce((select jsonb_agg(distinct x.email) from public.activity x where x.assignment_id = a.id), '[]'::jsonb))
+      order by a.active desc, a.created_at desc)
+    from public.assignments a where a.created_at > now() - interval '90 days'), '[]'::jsonb);
+end $$;
+
+-- 講師：生徒ごとの学習の記録（最近 p_days 日）
+create or replace function public.admin_activity_summary(p_days int default 7)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  return coalesce((
+    select jsonb_agg(row_to_json(t)::jsonb order by t.total desc) from (
+      select x.email,
+        sum(x.total) total,
+        sum(x.correct) correct,
+        count(distinct to_char(x.created_at at time zone 'Asia/Tokyo', 'YYYY-MM-DD')) days,
+        max(x.created_at) last_at,
+        jsonb_object_agg(x.subject, x.n) filter (where x.subject is not null) by_subject
+      from (
+        select email, subject, sum(total) over (partition by email, subject) n, total, correct, created_at
+        from public.activity where created_at > now() - make_interval(days => least(p_days, 120))
+      ) x
+      group by x.email) t), '[]'::jsonb);
+end $$;
+
+-- 講師：生徒1人の、種類ごとの正解率（苦手を見つける）
+create or replace function public.admin_activity_detail(p_email text, p_days int default 30)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  return coalesce((
+    select jsonb_agg(row_to_json(t)::jsonb order by t.subject, t.total desc) from (
+      select subject, kind, sum(total) total, sum(correct) correct, max(created_at) last_at
+      from public.activity where lower(email) = lower(p_email) and created_at > now() - make_interval(days => least(p_days, 400))
+      group by subject, kind) t), '[]'::jsonb);
+end $$;
+
+-- 講師：これまでのバトル（先生が開いたもの）
+create or replace function public.admin_battle_history()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception '講師のみ'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', b.id, 'subject', b.subject, 'title', b.title, 'mode', b.mode, 'created_at', b.created_at, 'sec', b.sec,
+      'players', (select count(*) from public.battle_players p where p.battle_id = b.id),
+      'top', (select jsonb_agg(jsonb_build_object('email', p.email, 'score', p.score, 'team', p.team) order by p.score desc)
+              from (select * from public.battle_players p where p.battle_id = b.id order by score desc limit 3) p),
+      'awards', (select jsonb_agg(jsonb_build_object('key', a.key, 'email', p.email))
+                 from public.battle_awards a join public.battle_players p on p.battle_id = a.battle_id and p.user_id = a.user_id where a.battle_id = b.id)
+    ) order by b.created_at desc)
+    from (select * from public.battles where owner is null and start_at is not null order by created_at desc limit 50) b), '[]'::jsonb);
+end $$;
+
 revoke all on function public.battle_view(uuid) from public, anon, authenticated;
 revoke all on function public.battle_phase(public.battles) from public, anon;

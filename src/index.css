@@ -537,3 +537,33 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .center-list { justify-content: center; }
 .code-row button { white-space: nowrap; min-width: 5em; }
 .code-row input::placeholder { letter-spacing: normal; font-size: 1rem; }
+
+/* 宿題・記録 */
+.homework { margin: 10px 0 4px; }
+.homework h3 { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.hw-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--accent); text-align: left; color: var(--ink); }
+.hw-item.done { border-color: var(--line); opacity: 0.75; }
+.hw-item.done svg { color: var(--ok); }
+.hw-subject { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; white-space: nowrap; }
+.hw-title { flex: 1; display: grid; }
+.hw-title small { color: var(--ink-2); font-size: 0.78rem; }
+.rec-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 10px; }
+.rec-table th, .rec-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.rec-table th { font-size: 0.75rem; color: var(--ink-2); }
+.rec-table tr.clickable { cursor: pointer; }
+.rec-detail { list-style: none; padding: 0; display: grid; gap: 4px; }
+.rec-detail li { display: flex; gap: 8px; align-items: baseline; }
+.rec-detail li span { flex: 1; }
+.rec-detail li.weak { color: var(--ng); }
+.due-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.due-row input, .records select { padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 1rem; }
+.records select { margin: 8px 0; }
+.hw-admin, .hist-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+.hw-admin li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.hw-admin li > div { flex: 1; display: grid; gap: 2px; }
+.hw-admin li.closed { opacity: 0.55; }
+.hw-admin small { font-size: 0.78rem; color: var(--ink-2); }
+.hist-list li { padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.hist-head { display: grid; gap: 2px; }
+.hist-head small { color: var(--ink-2); font-size: 0.78rem; }
+.hist-list p { margin: 4px 0 0; }

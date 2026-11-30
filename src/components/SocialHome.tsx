@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { logActivity } from '../activity'
 import { GEO_INFO, type GeoKind, type GeoQ, REGIONS, type RegionKey, makeGeo, regionLabel } from '../social/geo'
 import { JapanMap, MAP_CREDIT } from '../social/JapanMap'
 import { ArrowLeft, Check, MapIcon, X } from '../icons'
@@ -8,7 +9,7 @@ const KINDS: GeoKind[] = ['gpref', 'gcap', 'gfact']
 const SAVE = 'social-setup-v1'
 
 /** 社会のホーム：日本地理（中国・四国／近畿／中部／関東） */
-export function SocialHome() {
+export function SocialHome({ launch, onLaunched }: { launch?: { regions?: RegionKey[]; kinds?: GeoKind[]; n: number } | null; onLaunched?: () => void } = {}) {
   const saved = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem(SAVE) ?? 'null') as { regions: RegionKey[]; kinds: GeoKind[] } | null
@@ -19,6 +20,15 @@ export function SocialHome() {
   const [regions, setRegions] = useState<RegionKey[]>(saved?.regions ?? ['chushikoku'])
   const [kinds, setKinds] = useState<GeoKind[]>(saved?.kinds ?? [...KINDS])
   const [playing, setPlaying] = useState(false)
+  // 宿題から来たら、その範囲ですぐに始める
+  useEffect(() => {
+    if (launch?.regions?.length) {
+      setRegions(launch.regions)
+      setKinds(launch.kinds?.length ? launch.kinds : [...KINDS])
+      setPlaying(true)
+      onLaunched?.()
+    }
+  }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
   const remember = (r: RegionKey[], k: GeoKind[]) => {
     try {
@@ -94,10 +104,15 @@ function GeoQuiz({ regions, kinds, onExit }: { regions: RegionKey[]; kinds: GeoK
   const [i, setI] = useState(0)
   const [chosen, setChosen] = useState<string | null>(null)
   const [log, setLog] = useState<{ q: GeoQ; ok: boolean }[]>([])
+  const logged = useRef(false)
   const q = qs[i]
 
   if (i >= qs.length) {
     const right = log.filter((l) => l.ok).length
+    if (!logged.current) {
+      logged.current = true
+      logActivity('social', 'geo', right, log.length)
+    }
     const wrong = log.filter((l) => !l.ok)
     return (
       <div className="drill-result">
@@ -126,6 +141,7 @@ function GeoQuiz({ regions, kinds, onExit }: { regions: RegionKey[]; kinds: GeoK
               setI(0)
               setLog([])
               setChosen(null)
+              logged.current = false
             }}
           >
             {wrong.length ? 'まちがえた問題をもう一度' : 'もう一回'}
