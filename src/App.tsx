@@ -16,6 +16,9 @@ import { RoomPage } from './components/RoomPage'
 import { HomeworkCard } from './components/Homework'
 import { DailyCard } from './components/Daily'
 import './subjects/social'
+import './subjects/science'
+import './subjects/japanese'
+import { UnitsHome } from './components/UnitQuiz'
 import { Records } from './components/Records'
 import { type Assignment, logActivity, setCurrentAssignment, flushActivity } from './activity'
 import type { GeoKind, RegionKey } from './social/geo'
@@ -283,9 +286,9 @@ export default function App() {
         {view.kind === 'home' && <DailyCard words={words} />}
         {view.kind === 'home' && (
           <div className="subject-tabs" role="tablist">
-            {(['english', 'math', 'social'] as const).map((sub) => (
+            {(['english', 'math', 'social', 'science', 'japanese'] as const).map((sub) => (
               <button key={sub} role="tab" aria-selected={subject === sub} className={subject === sub ? 'on' : ''} onClick={() => setSubject(sub)}>
-                {sub === 'english' ? '英語' : sub === 'math' ? '数学' : '社会'}
+                {sub === 'english' ? '英語' : sub === 'math' ? '数学' : sub === 'social' ? '社会' : sub === 'science' ? '理科' : '国語'}
               </button>
             ))}
           </div>
@@ -299,6 +302,12 @@ export default function App() {
         {words && view.kind === 'room' && <RoomPage words={words} onOpen={(id) => setView({ kind: 'battle', id })} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'home' && supabase && <HomeworkCard onLaunch={launchHomework} />}
         {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc ? launch : null} onLaunched={() => setLaunch(null)} />}
+        {view.kind === 'home' && subject === 'science' && (
+          <UnitsHome subject="science" intro="生物・化学・物理・地学の一問一答。単元を選ぶと10問、「まぜる」で複数の単元をまぜられます。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
+        )}
+        {view.kind === 'home' && subject === 'japanese' && (
+          <UnitsHome subject="japanese" intro="漢字の読み・四字熟語・ことわざ・文法・古典の一問一答。単元を選ぶと10問。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
+        )}
         {view.kind === 'home' && subject === 'social' && <SocialHome launch={launch?.regions?.length || launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />}
         {words && view.kind === 'records' && <Records words={words} onBack={() => setView({ kind: 'admin' })} />}
         {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}

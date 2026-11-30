@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { logActivity } from '../activity'
 import { UNITS, type UnitQ, type UnitSubject, makeUnitQ } from '../subjects/units'
 import { ArrowLeft, Check, X } from '../icons'
@@ -153,5 +153,24 @@ export function UnitList({ subject, fields, onPlay }: { subject: UnitSubject; fi
         </button>
       )}
     </>
+  )
+}
+
+/** 理科・国語のホーム：単元の一覧と練習（宿題から来たらすぐ始める） */
+export function UnitsHome({ subject, intro, launch, onLaunched }: { subject: UnitSubject; intro: string; launch?: { unit?: string; n: number } | null; onLaunched?: () => void }) {
+  const [play, setPlay] = useState<{ units: string[]; title: string } | null>(null)
+  useEffect(() => {
+    const u = launch?.unit ? UNITS.find((x) => x.id === launch.unit) : null
+    if (u) {
+      setPlay({ units: [u.id], title: u.label })
+      onLaunched?.()
+    }
+  }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (play) return <UnitQuiz units={play.units} title={play.title} onExit={() => setPlay(null)} />
+  return (
+    <div className="units-home">
+      <p className="fine">{intro}</p>
+      <UnitList subject={subject} onPlay={(units, title) => setPlay({ units, title })} />
+    </div>
   )
 }
