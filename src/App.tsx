@@ -13,6 +13,11 @@ import { Battle } from './components/Battle'
 import { MathHome } from './components/MathHome'
 import { SocialHome } from './components/SocialHome'
 import { RoomPage } from './components/RoomPage'
+import { HomeworkCard } from './components/Homework'
+import { Records } from './components/Records'
+import { type Assignment, logActivity, setCurrentAssignment, flushActivity } from './activity'
+import type { CalcKind } from './math/calc'
+import type { GeoKind, RegionKey } from './social/geo'
 import { AvatarPage } from './components/AvatarPage'
 import { Avatar } from './avatar/Avatar'
 import { loadProfile, useProfile } from './avatar/profile'
@@ -79,6 +84,7 @@ type View =
   | { kind: 'battleHost' }
   | { kind: 'me' }
   | { kind: 'room' }
+  | { kind: 'records' }
 
 const ALL_MODES: Mode[] = ['en2ja', 'ja2en', 'cloze', 'order', 'spell', 'forms']
 
@@ -88,10 +94,10 @@ export default function App() {
   const [words, setWords] = useState<Word[] | null>(null)
   const [error, setError] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
-  type Sub = 'english' | 'math' | 'social'
+  type Sub = 'english' | 'math' | 'social' | 'science' | 'japanese'
   const [subject, setSubjectState] = useState<Sub>(() => {
     const v = localStorage.getItem('home-subject')
-    return v === 'math' || v === 'social' ? v : 'english'
+    return v === 'math' || v === 'social' || v === 'science' || v === 'japanese' ? v : 'english'
   })
   const setSubject = (s: Sub) => {
     setSubjectState(s)
@@ -203,6 +209,29 @@ export default function App() {
 
   const byId = useMemo(() => new Map((words ?? []).map((w) => [w.id, w])), [words])
 
+  const logEnglish = (answers: Answer[], mode: string) => {
+    if (!answers.length) return
+    logActivity('english', mode, answers.filter((a) => a.correct).length, answers.length, answers.reduce((t, a) => t + a.ms, 0))
+  }
+  // 宿題をタップしたとき
+  const [launch, setLaunch] = useState<{ calc?: CalcKind; regions?: RegionKey[]; kinds?: GeoKind[]; unit?: string; n: number } | null>(null)
+  const launchHomework = (a: Assignment) => {
+    setCurrentAssignment(a.id)
+    const sp = a.spec
+    if (a.subject === 'english' && words) {
+      const ids = words.filter((w) => w.round === sp.round).map((w) => w.id)
+      start({ mode: (sp.mode as Mode) ?? 'en2ja', ids })
+      return
+    }
+    if (a.subject === 'math' || a.subject === 'social' || a.subject === 'science' || a.subject === 'japanese') {
+      setSubject(a.subject)
+      setLaunch({ calc: sp.calc as CalcKind, regions: sp.regions as RegionKey[], kinds: sp.kinds as GeoKind[], unit: sp.unit, n: Date.now() })
+    }
+  }
+  useEffect(() => {
+    if (canLoad) void flushActivity()
+  }, [canLoad])
+
   const start = ({ mode, ids }: StartOptions) => {
     const ws = shuffle(ids.map((id) => byId.get(id)!).filter(Boolean)).slice(0, settings.count)
     const questions = ws.map((w) => {
@@ -266,8 +295,10 @@ export default function App() {
           </button>
         )}
         {words && view.kind === 'room' && <RoomPage words={words} onOpen={(id) => setView({ kind: 'battle', id })} onBack={() => setView({ kind: 'home' })} />}
-        {view.kind === 'home' && subject === 'math' && <MathHome />}
-        {view.kind === 'home' && subject === 'social' && <SocialHome />}
+        {view.kind === 'home' && supabase && <HomeworkCard onLaunch={launchHomework} />}
+        {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc ? launch : null} onLaunched={() => setLaunch(null)} />}
+        {view.kind === 'home' && subject === 'social' && <SocialHome launch={launch?.regions ? launch : null} onLaunched={() => setLaunch(null)} />}
+        {words && view.kind === 'records' && <Records words={words} onBack={() => setView({ kind: 'admin' })} />}
         {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
         {words && view.kind === 'battle' && (
           <Battle id={view.id} words={words} onExit={() => setView({ kind: 'home' })} onPractice={(ids) => start({ mode: 'en2ja', ids })} />
@@ -277,8 +308,14 @@ export default function App() {
           <Quiz
             questions={view.questions}
             pool={words}
-            onFinish={(answers) => setView({ kind: 'result', answers, mode: view.mode })}
-            onQuit={(answers) => setView(answers.length ? { kind: 'result', answers, mode: view.mode } : { kind: 'home' })}
+            onFinish={(answers) => {
+              logEnglish(answers, view.mode)
+              setView({ kind: 'result', answers, mode: view.mode })
+            }}
+            onQuit={(answers) => {
+              logEnglish(answers, view.mode)
+              setView(answers.length ? { kind: 'result', answers, mode: view.mode } : { kind: 'home' })
+            }}
           />
         )}
         {view.kind === 'result' && (
@@ -287,7 +324,7 @@ export default function App() {
         {words && view.kind === 'list' && <WordList words={words} round={view.round} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'me' && <AvatarPage onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'news' && <News admin={!!member?.admin} onBack={() => setView({ kind: 'home' })} />}
-        {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBattle={() => setView({ kind: 'battleHost' })} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
+        {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBattle={() => setView({ kind: 'battleHost' })} onRecords={() => setView({ kind: 'records' })} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
         {view.kind === 'settings' && (
           <div className="settings">
             <h2>設定</h2>

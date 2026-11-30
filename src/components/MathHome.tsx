@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { logActivity } from '../activity'
 import { CALC_INFO, CALC_KINDS, type CalcKind, type CalcQ, makeCalc, parseAnswer } from '../math/calc'
 import { ArrowLeft, Calculator, ExternalLink, Triangle } from '../icons'
 import { NumPad } from './NumPad'
@@ -19,8 +20,15 @@ const bestKey = (kind: CalcKind, dan?: number) => (dan ? `${kind}:${dan}` : kind
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)}秒`
 
 /** 数学のホーム：計算トレーニングと、単元（図形の証明はいまは別のアプリ） */
-export function MathHome() {
+export function MathHome({ launch, onLaunched }: { launch?: { calc?: CalcKind; n: number } | null; onLaunched?: () => void }) {
   const [drill, setDrill] = useState<{ kind: CalcKind; dan?: number } | null>(null)
+  // 宿題から来たら、すぐに始める
+  useEffect(() => {
+    if (launch?.calc) {
+      setDrill({ kind: launch.calc })
+      onLaunched?.()
+    }
+  }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [best, setBest] = useState<Best>(loadBest)
   if (drill)
     return (
@@ -122,6 +130,7 @@ function Drill({ kind, dan, onDone }: { kind: CalcKind; dan?: number; onDone: ()
             }
           }
           setDone({ ms, isBest, prev: prev?.ms })
+          logActivity('math', kind, COUNT, COUNT + miss, ms)
         } else {
           setN(n + 1)
           setQ(makeCalc(kind, dan))
