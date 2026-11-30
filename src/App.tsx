@@ -15,6 +15,7 @@ import { SocialHome } from './components/SocialHome'
 import { RoomPage } from './components/RoomPage'
 import { HomeworkCard } from './components/Homework'
 import { DailyCard } from './components/Daily'
+import './subjects/math'
 import './subjects/social'
 import './subjects/science'
 import './subjects/japanese'
@@ -301,7 +302,7 @@ export default function App() {
         )}
         {words && view.kind === 'room' && <RoomPage words={words} onOpen={(id) => setView({ kind: 'battle', id })} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'home' && supabase && <HomeworkCard onLaunch={launchHomework} />}
-        {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc ? launch : null} onLaunched={() => setLaunch(null)} />}
+        {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc || launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />}
         {view.kind === 'home' && subject === 'science' && (
           <UnitsHome subject="science" intro="生物・化学・物理・地学の一問一答。単元を選ぶと10問、「まぜる」で複数の単元をまぜられます。" launch={launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />
         )}

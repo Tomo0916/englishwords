@@ -62,7 +62,8 @@ function todaysQuestion(words: Word[], day: string): DailyQ {
     return { subject: 'social', label: '社会', prompt: f.q, choices: seededShuffle([f.a, ...f.wrong.slice(0, 3)], r), answer: f.a, note: f.note }
   }
   if (k === 'unit') {
-    const u = UNITS[Math.floor(r() * UNITS.length)]
+    const fixed = UNITS.filter((x) => !x.gen && x.items.length)
+    const u = fixed[Math.floor(r() * fixed.length)]
     const it = u.items[Math.floor(r() * u.items.length)]
     return { subject: u.subject, label: u.subject === 'science' ? '理科' : u.subject === 'japanese' ? '国語' : '社会', prompt: it.q, choices: seededShuffle([it.a, ...it.wrong.slice(0, 3)], r), answer: it.a, note: it.note }
   }

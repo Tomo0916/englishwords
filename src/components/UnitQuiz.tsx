@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { logActivity } from '../activity'
-import { UNITS, type UnitQ, type UnitSubject, makeUnitQ } from '../subjects/units'
+import { UNITS, type UnitQ, type UnitSubject, makeUnitQ, unitSize } from '../subjects/units'
+import { texHtml } from '../math/tex'
+
+/** 数式（$…$）があれば KaTeX で */
+const T = ({ s, tex }: { s: string; tex?: boolean }) => (tex ? <span dangerouslySetInnerHTML={{ __html: texHtml(s) }} /> : <>{s}</>)
 import { ArrowLeft, Check, X } from '../icons'
 
 const COUNT = 10
@@ -40,8 +44,12 @@ export function UnitQuiz({ units, title, onExit }: { units: string[]; title: str
           <ul className="geo-wrong">
             {wrong.map((l, k) => (
               <li key={k}>
-                <span className="fine">{l.q.prompt}</span>
-                <b>{l.q.answer}</b>
+                <span className="fine">
+                  <T s={l.q.prompt} tex={l.q.tex} />
+                </span>
+                <b>
+                  <T s={l.q.answer} tex={l.q.tex} />
+                </b>
               </li>
             ))}
           </ul>
@@ -97,21 +105,29 @@ export function UnitQuestionView({ q, chosen, onAnswer }: { q: UnitQ; chosen: st
   const answered = chosen != null
   return (
     <div className="question geo-q">
-      <p className="geo-prompt">{q.prompt}</p>
+      <p className="geo-prompt">
+        <T s={q.prompt} tex={q.tex} />
+      </p>
       <div className="choices">
         {q.choices.map((c, k) => {
           const cls = !answered ? '' : c === q.answer ? 'right' : c === chosen ? 'wrong' : 'dim'
           return (
             <button key={c} className={`choice ${cls}`} disabled={answered} onClick={() => onAnswer(c)}>
               <span className="key">{k + 1}</span>
-              <span>{c}</span>
+              <span>
+                <T s={c} tex={q.tex} />
+              </span>
               {answered && c === q.answer && <Check size={18} />}
               {answered && c === chosen && c !== q.answer && <X size={18} />}
             </button>
           )
         })}
       </div>
-      {answered && q.note && <p className="fine proof-explain">{q.note}</p>}
+      {answered && q.note && (
+        <p className="fine proof-explain">
+          <T s={q.note} tex={q.tex} />
+        </p>
+      )}
     </div>
   )
 }
@@ -136,7 +152,7 @@ export function UnitList({ subject, fields, onPlay }: { subject: UnitSubject; fi
                   <button className="unit-main" onClick={() => setPlaying({ units: [u.id], title: u.label })}>
                     <span className="grade">{u.grade}</span>
                     <b>{u.label}</b>
-                    <small>{u.items.length}問から10問</small>
+                    <small>{u.gen ? '毎回ちがう問題（自動）' : `${unitSize(u)}から10問`}</small>
                   </button>
                   <label className="unit-pick">
                     <input type="checkbox" checked={picked.includes(u.id)} onChange={() => setPicked(picked.includes(u.id) ? picked.filter((x) => x !== u.id) : [...picked, u.id])} />

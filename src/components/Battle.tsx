@@ -196,7 +196,7 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
   const unitIds = (b.units ?? []).join(',')
   const next = useMemo(() => {
     const ks = kinds.split(',') as B['kinds']
-    if (subject === 'math') return makeMathStream(ks)
+    if (subject === 'math') return makeMathStream(ks, unitIds ? unitIds.split(',') : [])
     if (subject === 'social' || subject === 'science' || subject === 'japanese') return makeSocialStream(ks, regionIdx ? regionIdx.split(',').map(Number) : [], unitIds ? unitIds.split(',') : [])
     return makeQuestionStream(range, ks, pool)
   }, [subject, regionIdx, unitIds, range, kinds, pool])

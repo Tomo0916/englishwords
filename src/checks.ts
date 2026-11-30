@@ -103,7 +103,7 @@ export function checkUnits(words: Word[]): CheckUnit[] {
       label: `${u.field}：${u.label}`,
       make: () => {
         const q = makeUnitQ([u.id])
-        return { prompt: q.prompt, choices: q.choices, answer: q.answer, note: q.note }
+        return { prompt: q.prompt, tex: q.tex, choices: q.choices, answer: q.answer, note: q.note }
       },
     })
   }
