@@ -324,7 +324,7 @@ export default function App() {
           <Result answers={view.answers} onHome={() => setView({ kind: 'home' })} onAgainWrong={(ids) => start({ mode: view.mode, ids })} />
         )}
         {words && view.kind === 'list' && <WordList words={words} round={view.round} onBack={() => setView({ kind: 'home' })} />}
-        {view.kind === 'me' && <AvatarPage onBack={() => setView({ kind: 'home' })} />}
+        {view.kind === 'me' && <AvatarPage words={words} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'news' && <News admin={!!member?.admin} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'admin' && session && <Admin me={session.user.email ?? ''} words={words} onBattle={() => setView({ kind: 'battleHost' })} onRecords={() => setView({ kind: 'records' })} onBack={() => (setView({ kind: 'home' }), setBadgeTick((n) => n + 1))} />}
         {view.kind === 'settings' && (

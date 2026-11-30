@@ -52,6 +52,7 @@ export interface Player {
   avatar?: string | null
   title?: string | null
   half_score?: number | null
+  lv?: number
   mult?: number
   shields?: number | null
 }

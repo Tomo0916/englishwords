@@ -588,3 +588,21 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .daily-prompt { margin: 6px 0; font-weight: 700; line-height: 1.5; }
 .daily-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .daily-choices .choice { padding: 8px 10px; font-size: 0.88rem; min-height: 0; justify-content: space-between; }
+
+/* Lv・装備・確認テスト */
+.lv { margin: 0; font-weight: 800; font-size: 1.1rem; color: var(--accent); }
+.gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.gear { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
+.gear svg { color: var(--gear); filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.25)); }
+.gear.t0 svg { opacity: 0.3; }
+.gear.t5 svg { color: #b45cff; animation: gear-rb 3s linear infinite; }
+@keyframes gear-rb { 0% { color: #ff4d4d; } 25% { color: #ffd23c; } 50% { color: #4dd67a; } 75% { color: #4d8cff; } 100% { color: #ff4d4d; } }
+.gear b { font-size: 0.85rem; }
+.gear small { font-size: 0.7rem; color: var(--ink-2); }
+.check-group { margin-bottom: 6px; }
+.check-group summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.check-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; margin-bottom: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); text-align: left; color: var(--ink); }
+.check-item span { flex: 1; }
+.check-item small { color: var(--ink-2); font-size: 0.78rem; }
+.check-item.passed small { color: var(--ok); font-weight: 700; }
+.new-best { display: flex; align-items: center; gap: 6px; justify-content: center; }

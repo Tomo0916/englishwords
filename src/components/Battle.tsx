@@ -132,7 +132,10 @@ function Lobby({ b, onStart, onClose }: { b: B; onStart: () => void; onClose: ()
       {me && (
         <div className="lobby-me">
           <Avatar value={me.avatar} size={84} />
-          {me.title && <span className="title-tag">{titleLabel(me.title)}</span>}
+          <span className="title-tag">
+            Lv.{me.lv ?? 1}
+            {me.title ? ` ${titleLabel(me.title)}` : ''}
+          </span>
         </div>
       )}
       {b.mode === 'team' && me && <div className={`team-badge t${me.team}`}>あなたは {teamName(me.team)}</div>}
