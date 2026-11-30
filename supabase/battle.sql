@@ -41,6 +41,8 @@ alter table public.battles add column if not exists finalized boolean not null d
 -- 生徒同士の対戦ルーム：owner（作った生徒）と合言葉。先生のバトルは owner が null
 alter table public.battles add column if not exists owner uuid;
 alter table public.battles add column if not exists code text;
+-- 一問一答の単元（社会の世界地理・歴史、理科、国語）
+alter table public.battles add column if not exists units text[] not null default '{}';
 alter table public.battle_players add column if not exists shields int not null default 0;
 alter table public.battle_players add column if not exists mult numeric not null default 1;
 alter table public.battle_players add column if not exists half_score int;
@@ -98,6 +100,8 @@ returns int language sql immutable as $$
     when 'pcond' then 20 when 'preason' then 20 when 'pcorr' then 15
     -- 社会（日本地理）
     when 'gpref' then 15 when 'gcap' then 15 when 'gfact' then 20
+    -- 一問一答（社会・理科・国語）
+    when 'qa' then 15
     else 0 end;
 $$;
 
@@ -128,7 +132,7 @@ begin
   return jsonb_build_object(
     'id', b.id, 'subject', b.subject, 'status', b.status, 'fun', b.fun, 'handicap', b.handicap,
     'room', b.owner is not null, 'owner_me', b.owner = v_me, 'code', b.code, 'phase', v_phase, 'mode', b.mode, 'teams', b.teams,
-    'word_ids', to_jsonb(b.word_ids), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
+    'word_ids', to_jsonb(b.word_ids), 'units', to_jsonb(b.units), 'kinds', to_jsonb(b.kinds), 'sec', b.sec, 'hide_last', b.hide_last, 'title', b.title,
     'start_at', b.start_at, 'end_at', b.end_at, 'now', now(), 'hidden', v_hidden,
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -250,7 +254,8 @@ end $$;
 -- ---------- 講師用 ----------
 drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text);
 drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text, text);
-create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text, p_subject text default 'english', p_fun boolean default true, p_handicap boolean default false)
+drop function if exists public.admin_battle_create(text, int, int[], text[], int, boolean, text, text, boolean, boolean);
+create or replace function public.admin_battle_create(p_mode text, p_teams int, p_ids int[], p_kinds text[], p_sec int, p_hide_last boolean, p_title text, p_subject text default 'english', p_fun boolean default true, p_handicap boolean default false, p_units text[] default '{}')
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_id uuid;
@@ -259,8 +264,8 @@ begin
   if p_subject = 'english' and coalesce(array_length(p_ids, 1), 0) < 4 then raise exception '単語が少なすぎます'; end if;
   if coalesce(array_length(p_kinds, 1), 0) = 0 then raise exception '問題の種類を選んでください'; end if;
   update public.battles set status = 'closed' where status <> 'closed' and owner is null;
-  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap)
-  values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'), coalesce(p_fun, true), coalesce(p_handicap, false))
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap, units)
+  values (p_mode, p_teams, coalesce(p_ids, '{}'), p_kinds, p_sec, p_hide_last, p_title, coalesce(p_subject, 'english'), coalesce(p_fun, true), coalesce(p_handicap, false), coalesce(p_units, '{}'))
   returning id into v_id;
   -- 古いバトル（1年より前）は消す（表彰の記録も一緒に消える）
   delete from public.battles where created_at < now() - interval '365 days';
@@ -393,7 +398,8 @@ begin
 end $$;
 
 -- ---------- 生徒同士の対戦ルーム ----------
-create or replace function public.room_create(p_subject text, p_kinds text[], p_ids int[], p_sec int, p_title text)
+drop function if exists public.room_create(text, text[], int[], int, text);
+create or replace function public.room_create(p_subject text, p_kinds text[], p_ids int[], p_sec int, p_title text, p_units text[] default '{}')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   v_id uuid;
@@ -408,8 +414,8 @@ begin
     v_code := lpad((floor(random() * 10000))::int::text, 4, '0');
     exit when not exists (select 1 from public.battles where code = v_code and status <> 'closed' and created_at > now() - interval '3 hours');
   end loop;
-  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap, owner, code)
-  values ('solo', 2, coalesce(p_ids, '{}'), p_kinds, p_sec, false, left(p_title, 60), p_subject, true, false, auth.uid(), v_code)
+  insert into public.battles (mode, teams, word_ids, kinds, sec, hide_last, title, subject, fun, handicap, owner, code, units)
+  values ('solo', 2, coalesce(p_ids, '{}'), p_kinds, p_sec, false, left(p_title, 60), p_subject, true, false, auth.uid(), v_code, coalesce(p_units, '{}'))
   returning id into v_id;
   return public.battle_join(v_id);
 end $$;

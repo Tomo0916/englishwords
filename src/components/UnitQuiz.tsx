@@ -1,0 +1,157 @@
+import { useMemo, useRef, useState } from 'react'
+import { logActivity } from '../activity'
+import { UNITS, type UnitQ, type UnitSubject, makeUnitQ } from '../subjects/units'
+import { ArrowLeft, Check, X } from '../icons'
+
+const COUNT = 10
+
+/** 一問一答の練習（10問。まちがえた問題はやり直せる） */
+export function UnitQuiz({ units, title, onExit }: { units: string[]; title: string; onExit: () => void }) {
+  const subject = (UNITS.find((u) => u.id === units[0])?.subject ?? 'social') as UnitSubject
+  const make = () => {
+    const out: UnitQ[] = []
+    for (let i = 0; i < 80 && out.length < COUNT; i++) {
+      const q = makeUnitQ(units)
+      if (!out.some((x) => x.key === q.key)) out.push(q)
+    }
+    return out
+  }
+  const [qs, setQs] = useState<UnitQ[]>(make)
+  const [i, setI] = useState(0)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [log, setLog] = useState<{ q: UnitQ; ok: boolean }[]>([])
+  const logged = useRef(false)
+  const q = qs[i]
+
+  if (i >= qs.length) {
+    const right = log.filter((l) => l.ok).length
+    const wrong = log.filter((l) => !l.ok)
+    if (!logged.current) {
+      logged.current = true
+      logActivity(subject, units.length === 1 ? units[0] : 'mix', right, log.length)
+    }
+    return (
+      <div className="drill-result">
+        <h2>{title}</h2>
+        <div className="big-time">
+          {right} / {qs.length}
+        </div>
+        {wrong.length > 0 && (
+          <ul className="geo-wrong">
+            {wrong.map((l, k) => (
+              <li key={k}>
+                <span className="fine">{l.q.prompt}</span>
+                <b>{l.q.answer}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="row">
+          <button className="ghost" onClick={onExit}>
+            もどる
+          </button>
+          <button
+            className="primary"
+            onClick={() => {
+              setQs(wrong.length ? wrong.map((l) => l.q) : make())
+              setI(0)
+              setLog([])
+              setChosen(null)
+              logged.current = false
+            }}
+          >
+            {wrong.length ? 'まちがえた問題をもう一度' : 'もう一回'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="drill">
+      <div className="battle-top">
+        <button className="ghost" onClick={onExit}>
+          <ArrowLeft size={18} /> やめる
+        </button>
+        <b>{title}</b>
+        <span className="fine">
+          {i + 1}/{qs.length}
+        </span>
+      </div>
+      <UnitQuestionView q={q} chosen={chosen} onAnswer={(c) => (setChosen(c), setLog((l) => [...l, { q, ok: c === q.answer }]))} />
+      {chosen != null && (
+        <button
+          className="primary big-btn"
+          onClick={() => {
+            setChosen(null)
+            setI(i + 1)
+          }}
+        >
+          次へ
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function UnitQuestionView({ q, chosen, onAnswer }: { q: UnitQ; chosen: string | null; onAnswer: (c: string) => void }) {
+  const answered = chosen != null
+  return (
+    <div className="question geo-q">
+      <p className="geo-prompt">{q.prompt}</p>
+      <div className="choices">
+        {q.choices.map((c, k) => {
+          const cls = !answered ? '' : c === q.answer ? 'right' : c === chosen ? 'wrong' : 'dim'
+          return (
+            <button key={c} className={`choice ${cls}`} disabled={answered} onClick={() => onAnswer(c)}>
+              <span className="key">{k + 1}</span>
+              <span>{c}</span>
+              {answered && c === q.answer && <Check size={18} />}
+              {answered && c === chosen && c !== q.answer && <X size={18} />}
+            </button>
+          )
+        })}
+      </div>
+      {answered && q.note && <p className="fine proof-explain">{q.note}</p>}
+    </div>
+  )
+}
+
+/** 単元の一覧（分野ごと）。タップで練習。複数選んでまぜることもできる */
+/** 単元の一覧。onPlay で、どの単元を始めるかを親に知らせる（練習の画面は親が全体に出す） */
+export function UnitList({ subject, fields, onPlay }: { subject: UnitSubject; fields?: string[]; onPlay: (units: string[], title: string) => void }) {
+  const list = UNITS.filter((u) => u.subject === subject && (!fields || fields.includes(u.field)))
+  const groups = useMemo(() => [...new Set(list.map((u) => u.field))], [list])
+  const [picked, setPicked] = useState<string[]>([])
+  const setPlaying = (p: { units: string[]; title: string }) => onPlay(p.units, p.title)
+  return (
+    <>
+      {groups.map((g) => (
+        <section key={g} className="subject-section">
+          <h3>{g}</h3>
+          <div className="unit-grid">
+            {list
+              .filter((u) => u.field === g)
+              .map((u) => (
+                <div key={u.id} className={`unit-card ${picked.includes(u.id) ? 'on' : ''}`}>
+                  <button className="unit-main" onClick={() => setPlaying({ units: [u.id], title: u.label })}>
+                    <span className="grade">{u.grade}</span>
+                    <b>{u.label}</b>
+                    <small>{u.items.length}問から10問</small>
+                  </button>
+                  <label className="unit-pick">
+                    <input type="checkbox" checked={picked.includes(u.id)} onChange={() => setPicked(picked.includes(u.id) ? picked.filter((x) => x !== u.id) : [...picked, u.id])} />
+                    まぜる
+                  </label>
+                </div>
+              ))}
+          </div>
+        </section>
+      ))}
+      {picked.length > 1 && (
+        <button className="primary big-btn sticky-btn" onClick={() => setPlaying({ units: picked, title: `${picked.length}単元のミックス` })}>
+          選んだ{picked.length}単元をまぜて10問
+        </button>
+      )}
+    </>
+  )
+}

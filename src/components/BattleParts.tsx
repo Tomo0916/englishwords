@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { type Battle, awards, fetchCurrent, isHiddenNow, livePhase, places, ranking } from '../battle'
+import { SUBJECT_LABEL } from '../battle'
 import { Avatar } from '../avatar/Avatar'
 import { Rocket, ChevronRight, Crown, Flame, Medal, Swords, Target, Trophy, Zap } from '../icons'
 
@@ -59,7 +60,7 @@ export function BattleBanner({ onOpen }: { onOpen: (id: string) => void }) {
     <button className={`battle-banner ${phase}`} onClick={() => onOpen(b.id)}>
       <Swords size={28} />
       <span>
-        <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{SUBJECT_LABEL[b.subject ?? 'english'].replace('英語', '英単語')}バトル{b.title ? `：${b.title}` : ''}</b>
         <small>{text}</small>
       </span>
       <ChevronRight />

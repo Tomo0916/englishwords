@@ -15,6 +15,7 @@ import { SocialHome } from './components/SocialHome'
 import { RoomPage } from './components/RoomPage'
 import { HomeworkCard } from './components/Homework'
 import { DailyCard } from './components/Daily'
+import './subjects/social'
 import { Records } from './components/Records'
 import { type Assignment, logActivity, setCurrentAssignment, flushActivity } from './activity'
 import type { CalcKind } from './math/calc'
@@ -299,7 +300,7 @@ export default function App() {
         {words && view.kind === 'room' && <RoomPage words={words} onOpen={(id) => setView({ kind: 'battle', id })} onBack={() => setView({ kind: 'home' })} />}
         {view.kind === 'home' && supabase && <HomeworkCard onLaunch={launchHomework} />}
         {view.kind === 'home' && subject === 'math' && <MathHome launch={launch?.calc ? launch : null} onLaunched={() => setLaunch(null)} />}
-        {view.kind === 'home' && subject === 'social' && <SocialHome launch={launch?.regions ? launch : null} onLaunched={() => setLaunch(null)} />}
+        {view.kind === 'home' && subject === 'social' && <SocialHome launch={launch?.regions?.length || launch?.unit ? launch : null} onLaunched={() => setLaunch(null)} />}
         {words && view.kind === 'records' && <Records words={words} onBack={() => setView({ kind: 'admin' })} />}
         {words && view.kind === 'home' && subject === 'english' && <Home words={words} onStart={start} onList={(round) => setView({ kind: 'list', round })} />}
         {words && view.kind === 'battle' && (

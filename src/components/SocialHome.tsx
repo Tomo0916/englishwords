@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { logActivity } from '../activity'
-import { GEO_INFO, type GeoKind, type GeoQ, REGIONS, type RegionKey, makeGeo, regionLabel } from '../social/geo'
+import { GEO_INFO, type GeoKind, type GeoQ, OKINAWA_VIEW, REGIONS, REGION_ORDER, type RegionKey, makeGeo, regionLabel } from '../social/geo'
 import { JapanMap, MAP_CREDIT } from '../social/JapanMap'
 import { ArrowLeft, Check, MapIcon, X } from '../icons'
+import { UnitList, UnitQuiz } from './UnitQuiz'
+import { UNITS } from '../subjects/units'
+import '../subjects/social'
 
 const COUNT = 10
 const KINDS: GeoKind[] = ['gpref', 'gcap', 'gfact']
 const SAVE = 'social-setup-v1'
 
 /** 社会のホーム：日本地理（中国・四国／近畿／中部／関東） */
-export function SocialHome({ launch, onLaunched }: { launch?: { regions?: RegionKey[]; kinds?: GeoKind[]; n: number } | null; onLaunched?: () => void } = {}) {
+export function SocialHome({ launch, onLaunched }: { launch?: { regions?: RegionKey[]; kinds?: GeoKind[]; unit?: string; n: number } | null; onLaunched?: () => void } = {}) {
   const saved = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem(SAVE) ?? 'null') as { regions: RegionKey[]; kinds: GeoKind[] } | null
@@ -20,9 +23,14 @@ export function SocialHome({ launch, onLaunched }: { launch?: { regions?: Region
   const [regions, setRegions] = useState<RegionKey[]>(saved?.regions ?? ['chushikoku'])
   const [kinds, setKinds] = useState<GeoKind[]>(saved?.kinds ?? [...KINDS])
   const [playing, setPlaying] = useState(false)
+  const [unitPlay, setUnitPlay] = useState<{ units: string[]; title: string } | null>(null)
   // 宿題から来たら、その範囲ですぐに始める
   useEffect(() => {
-    if (launch?.regions?.length) {
+    const u = launch?.unit ? UNITS.find((x) => x.id === launch.unit) : null
+    if (u) {
+      setUnitPlay({ units: [u.id], title: u.label })
+      onLaunched?.()
+    } else if (launch?.regions?.length) {
       setRegions(launch.regions)
       setKinds(launch.kinds?.length ? launch.kinds : [...KINDS])
       setPlaying(true)
@@ -38,6 +46,7 @@ export function SocialHome({ launch, onLaunched }: { launch?: { regions?: Region
     }
   }
 
+  if (unitPlay) return <UnitQuiz units={unitPlay.units} title={unitPlay.title} onExit={() => setUnitPlay(null)} />
   if (playing) return <GeoQuiz regions={regions} kinds={kinds} onExit={() => setPlaying(false)} />
   const ok = regions.length > 0 && kinds.length > 0
   return (
@@ -48,7 +57,7 @@ export function SocialHome({ launch, onLaunched }: { launch?: { regions?: Region
         </h3>
         <p className="fine">地方を選んで、{COUNT}問に挑戦しよう。</p>
         <div className="region-grid">
-          {REGIONS.map((r) => (
+          {REGION_ORDER.map((k) => REGIONS.find((r) => r.key === k)!).map((r) => (
             <button
               key={r.key}
               className={`region-card ${regions.includes(r.key) ? 'on' : ''}`}
@@ -83,6 +92,7 @@ export function SocialHome({ launch, onLaunched }: { launch?: { regions?: Region
         </button>
         {!ok && <p className="error fine">地方と問題の種類を1つ以上選んでください。</p>}
       </section>
+      <UnitList subject="social" onPlay={(units, title) => setUnitPlay({ units, title })} />
       <p className="fine credit">{MAP_CREDIT}</p>
     </div>
   )
@@ -186,7 +196,7 @@ export function GeoQuestionView({ q, chosen, onAnswer }: { q: GeoQ; chosen: stri
     <div className="question geo-q">
       {q.mapPref && (
         <div className="geo-map">
-          <JapanMap view={region.view} region={q.region} highlight={q.kind === 'gpref' || answered ? q.mapPref : undefined} />
+          <JapanMap view={q.mapPref === 'okinawa' ? OKINAWA_VIEW : region.view} region={q.region} highlight={q.kind === 'gpref' || answered ? q.mapPref : undefined} />
         </div>
       )}
       <p className="geo-prompt">{q.prompt}</p>

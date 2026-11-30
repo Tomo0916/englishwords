@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type Battle, type BattleKind, KIND_INFO, SUBJECT_KINDS, type Subject, livePhase, roomCreate, roomJoin, roomMine } from '../battle'
 import { REGIONS } from '../social/geo'
+import { UNITS } from '../subjects/units'
 import type { Word } from '../types'
 import { ArrowLeft, Swords, Users } from '../icons'
 
@@ -10,9 +11,10 @@ interface Setup {
   round: number
   kinds: BattleKind[]
   regions: number[]
+  units: string[]
   sec: number
 }
-const DEF: Setup = { subject: 'english', round: 1, kinds: ['en2ja', 'ja2en'], regions: [0], sec: 120 }
+const DEF: Setup = { subject: 'english', round: 1, kinds: ['en2ja', 'ja2en'], regions: [0], units: [], sec: 120 }
 
 /** 生徒同士の対戦ルーム：作る（合言葉が出る）／合言葉で入る */
 export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id: string) => void; onBack: () => void }) {
@@ -58,8 +60,14 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
   }
   const create = () => {
     const ids = s.subject === 'english' ? words.filter((w) => w.round === s.round).map((w) => w.id) : s.subject === 'social' ? s.regions : []
-    const title = s.subject === 'english' ? `英単語 ROUND ${s.round}` : s.subject === 'social' ? s.regions.map((i) => REGIONS[i].label.replace('地方', '')).join('・') : kinds.map((k) => KIND_INFO[k].label).join('・')
-    void go(() => roomCreate({ subject: s.subject, kinds, ids, sec: s.sec, title }))
+    const units = s.units.filter((id) => UNITS.find((u) => u.id === id)?.subject === s.subject)
+    const title =
+      s.subject === 'english'
+        ? `英単語 ROUND ${s.round}`
+        : s.subject === 'math'
+          ? kinds.map((k) => KIND_INFO[k].label).join('・')
+          : [...(kinds.some((k) => k !== 'qa') ? s.regions.map((i) => REGIONS[i].label.replace('地方', '')) : []), ...(kinds.includes('qa') ? units.map((id) => UNITS.find((u) => u.id === id)?.label ?? '') : [])].join('・')
+    void go(() => roomCreate({ subject: s.subject, kinds, ids, sec: s.sec, title, units }))
   }
 
   return (
@@ -94,9 +102,9 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
         <h3>ルームを作る</h3>
         <p className="fine">作ると4けたの合言葉が出ます。友だちに教えて、そろったらスタート。2〜8人で遊べます。</p>
         <div className="seg">
-          {(['english', 'math', 'social'] as Subject[]).map((sub) => (
+          {(['english', 'math', 'social', 'science', 'japanese'] as Subject[]).filter((sub) => !['science', 'japanese'].includes(sub) || UNITS.some((u) => u.subject === sub)).map((sub) => (
             <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
-              {sub === 'english' ? '英語' : sub === 'math' ? '数学' : '社会'}
+              {sub === 'english' ? '英語' : sub === 'math' ? '数学' : sub === 'social' ? '社会' : sub === 'science' ? '理科' : '国語'}
             </button>
           ))}
         </div>
@@ -109,7 +117,16 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
             ))}
           </div>
         )}
-        {s.subject === 'social' && (
+        {s.subject !== 'english' && s.subject !== 'math' && kinds.includes('qa') && (
+          <div className="seg wrap">
+            {UNITS.filter((u) => u.subject === s.subject).map((u) => (
+              <button key={u.id} className={s.units.includes(u.id) ? 'on' : ''} onClick={() => set({ units: s.units.includes(u.id) ? s.units.filter((x) => x !== u.id) : [...s.units, u.id] })}>
+                {u.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {s.subject === 'social' && kinds.some((k) => k !== 'qa') && (
           <div className="seg wrap">
             {REGIONS.map((r, i) => (
               <button key={r.key} className={s.regions.includes(i) ? 'on' : ''} onClick={() => set({ regions: s.regions.includes(i) ? s.regions.filter((x) => x !== i) : [...s.regions, i].sort() })}>
@@ -131,7 +148,16 @@ export function RoomPage({ words, onOpen, onBack }: { words: Word[]; onOpen: (id
             </button>
           ))}
         </div>
-        <button className="primary big-btn" disabled={busy || !kinds.length || (s.subject === 'social' && !s.regions.length)} onClick={create}>
+        <button
+          className="primary big-btn"
+          disabled={
+            busy ||
+            !kinds.length ||
+            (s.subject === 'social' && kinds.some((k) => k !== 'qa') && !s.regions.length) ||
+            (kinds.includes('qa') && !s.units.some((id) => UNITS.find((u) => u.id === id)?.subject === s.subject))
+          }
+          onClick={create}
+        >
           <Swords size={18} /> ルームを作る
         </button>
       </section>

@@ -7,7 +7,7 @@ import { texHtml } from '../math/tex'
 import { ArrowLeft, Check, Trophy, X } from '../icons'
 import { NumPad } from './NumPad'
 import { JapanMap } from '../social/JapanMap'
-import { REGIONS } from '../social/geo'
+import { OKINAWA_VIEW, REGIONS } from '../social/geo'
 
 /** 確認テスト（10問・8割で合格） */
 export function CheckTest({ unit, onExit }: { unit: CheckUnit; onExit: () => void }) {
@@ -151,7 +151,7 @@ function QView({ q, answered }: { q: CheckQ; answered: boolean }) {
       {q.figure && <div className="proof-fig" dangerouslySetInnerHTML={{ __html: q.figure }} />}
       {q.geo?.mapPref && region && (
         <div className="geo-map">
-          <JapanMap view={region.view} region={region.key} highlight={q.geo.kind === 'gpref' || answered ? q.geo.mapPref : undefined} />
+          <JapanMap view={q.geo.mapPref === 'okinawa' ? OKINAWA_VIEW : region.view} region={region.key} highlight={q.geo.kind === 'gpref' || answered ? q.geo.mapPref : undefined} />
         </div>
       )}
       {q.tex ? <p className="proof-prompt" dangerouslySetInnerHTML={{ __html: texHtml(q.prompt) }} /> : <p className="geo-prompt">{q.prompt}</p>}

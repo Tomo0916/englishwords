@@ -606,3 +606,11 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .check-item small { color: var(--ink-2); font-size: 0.78rem; }
 .check-item.passed small { color: var(--ok); font-weight: 700; }
 .new-best { display: flex; align-items: center; gap: 6px; justify-content: center; }
+.unit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.unit-card { display: grid; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.unit-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.unit-main { display: grid; gap: 3px; text-align: left; padding: 12px 12px 6px; color: var(--ink); }
+.unit-main small { color: var(--ink-2); font-size: 0.75rem; }
+.unit-main .grade { justify-self: start; font-size: 0.7rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.unit-pick { display: flex; gap: 4px; align-items: center; padding: 4px 12px 10px; font-size: 0.75rem; color: var(--ink-2); }
+.sticky-btn { position: sticky; bottom: 12px; }

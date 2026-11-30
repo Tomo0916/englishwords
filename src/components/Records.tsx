@@ -166,6 +166,7 @@ function HomeworkTab({ words }: { words: Word[] }) {
   const [calc, setCalc] = useState<string>('kuku')
   const [regions, setRegions] = useState<string[]>(['chushikoku'])
   const [unit, setUnit] = useState<string>(UNITS[0]?.id ?? '')
+  const [socialMode, setSocialMode] = useState<'geo' | 'unit'>('geo')
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
   const reload = () =>
@@ -177,13 +178,13 @@ function HomeworkTab({ words }: { words: Word[] }) {
   const units = UNITS.filter((u) => u.subject === subject)
 
   const spec: AssignmentSpec =
-    subject === 'english' ? { mode, round } : subject === 'math' ? { calc } : subject === 'social' ? { regions, kinds: Object.keys(GEO_INFO) } : { unit }
+    subject === 'english' ? { mode, round } : subject === 'math' ? { calc } : subject === 'social' && socialMode === 'geo' ? { regions, kinds: Object.keys(GEO_INFO) } : { unit }
   const title =
     subject === 'english'
       ? `英語 ROUND ${round}「${MODE_LABEL[mode]}」`
       : subject === 'math'
         ? `数学「${CALC_INFO[calc as keyof typeof CALC_INFO]?.label}」20問`
-        : subject === 'social'
+        : subject === 'social' && socialMode === 'geo'
           ? `社会 日本地理（${regions.map((r) => REGIONS.find((x) => x.key === r)?.label.replace('地方', '')).join('・')}）`
           : `${SUBJECT_NAME[subject]}「${UNITS.find((u) => u.id === unit)?.label ?? ''}」`
 
@@ -235,6 +236,16 @@ function HomeworkTab({ words }: { words: Word[] }) {
         </div>
       )}
       {subject === 'social' && (
+        <div className="seg">
+          <button className={socialMode === 'geo' ? 'on' : ''} onClick={() => setSocialMode('geo')}>
+            日本地理（地図）
+          </button>
+          <button className={socialMode === 'unit' ? 'on' : ''} onClick={() => (setSocialMode('unit'), setUnit(UNITS.find((u) => u.subject === 'social')?.id ?? ''))}>
+            世界地理・歴史
+          </button>
+        </div>
+      )}
+      {subject === 'social' && socialMode === 'geo' && (
         <div className="seg wrap">
           {REGIONS.map((r) => (
             <button key={r.key} className={regions.includes(r.key) ? 'on' : ''} onClick={() => setRegions(regions.includes(r.key) ? regions.filter((x) => x !== r.key) : [...regions, r.key])}>
@@ -243,11 +254,11 @@ function HomeworkTab({ words }: { words: Word[] }) {
           ))}
         </div>
       )}
-      {(subject === 'science' || subject === 'japanese') && (
+      {(subject === 'science' || subject === 'japanese' || (subject === 'social' && socialMode === 'unit')) && (
         <select value={unit} onChange={(e) => setUnit(e.target.value)}>
           {units.map((u) => (
             <option key={u.id} value={u.id}>
-              {u.label}
+              {u.field}：{u.label}
             </option>
           ))}
         </select>
@@ -257,7 +268,7 @@ function HomeworkTab({ words }: { words: Word[] }) {
         <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
       </label>
       <p className="fine">生徒のホームに「宿題：{title}」と出ます。</p>
-      <button className="primary big-btn" disabled={busy || (subject === 'social' && !regions.length) || ((subject === 'science' || subject === 'japanese') && !units.length)} onClick={() => void create()}>
+      <button className="primary big-btn" disabled={busy || (subject === 'social' && socialMode === 'geo' && !regions.length) || ((subject === 'science' || subject === 'japanese' || socialMode === 'unit') && subject !== 'english' && subject !== 'math' && !units.some((u) => u.id === unit))} onClick={() => void create()}>
         この宿題を出す
       </button>
 

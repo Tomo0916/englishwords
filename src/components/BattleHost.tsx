@@ -25,8 +25,10 @@ import {
   playerName,
   teamName,
 } from '../battle'
+import { SUBJECT_LABEL } from '../battle'
 import type { Word } from '../types'
 import { REGIONS } from '../social/geo'
+import { UNITS } from '../subjects/units'
 import { ArrowLeft, Maximize, Play, Square, Trophy } from '../icons'
 import { Awards, RankList } from './BattleParts'
 import { Avatar } from '../avatar/Avatar'
@@ -46,8 +48,10 @@ interface Setup {
   regions: number[]
   fun: boolean
   handicap: boolean
+  /** 一問一答の単元 */
+  units: string[]
 }
-const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true, regions: [0], fun: true, handicap: false }
+const DEFAULT_SETUP: Setup = { subject: 'english', round: 1, from: 1, to: 100, kinds: [...SUBJECT_KINDS.english], sec: 180, mode: 'team', teams: 2, hideLast: true, regions: [0], fun: true, handicap: false, units: [] }
 function loadSetup(): Setup {
   try {
     return { ...DEFAULT_SETUP, ...(JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Partial<Setup> | null) }
@@ -116,7 +120,7 @@ export function BattleHost({ words, onBack }: { words: Word[]; onBack: () => voi
         <button className="ghost" onClick={onBack}>
           <ArrowLeft size={18} /> 講師用ページ
         </button>
-        <b>{b.subject === 'math' ? '数学' : b.subject === 'social' ? '社会' : '英単語'}バトル{b.title ? `：${b.title}` : ''}</b>
+        <b>{SUBJECT_LABEL[b.subject ?? 'english'].replace('英語', '英単語')}バトル{b.title ? `：${b.title}` : ''}</b>
         <button className="ghost" onClick={full} aria-label="全画面">
           <Maximize size={18} /> 全画面
         </button>
@@ -246,14 +250,19 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
   const title =
     s.subject === 'math'
       ? kinds.map((k) => KIND_INFO[k].label).join('・')
-      : s.subject === 'social'
-        ? s.regions.map((i) => REGIONS[i].label.replace('地方', '')).join('・')
+      : s.subject !== 'english'
+        ? [
+            ...(kinds.some((k) => k !== 'qa') ? s.regions.map((i) => REGIONS[i].label.replace('地方', '')) : []),
+            ...(kinds.includes('qa') ? s.units.map((id) => UNITS.find((u) => u.id === id)?.label ?? '') : []),
+          ].join('・')
         : s.round === 'all'
         ? `No.${s.from}〜${s.to}`
         : s.round === 13
           ? `付録`
           : `ROUND ${s.round}（No.${s.from}〜${s.to}）`
-  const ok = (s.subject === 'math' || (s.subject === 'social' ? s.regions.length > 0 : ids.length >= 4)) && kinds.length > 0
+  const unitsOk = (s.subject === 'social' || s.subject === 'science' || s.subject === 'japanese') && kinds.includes('qa') ? s.units.some((id) => UNITS.find((u) => u.id === id)?.subject === s.subject) : true
+  const regionsOk = s.subject === 'social' && kinds.some((k) => k !== 'qa') ? s.regions.length > 0 : true
+  const ok = (s.subject !== 'english' || ids.length >= 4) && kinds.length > 0 && unitsOk && regionsOk
 
   return (
     <div className="battle-setup admin">
@@ -267,9 +276,9 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
       <section>
         <h3>教科</h3>
         <div className="seg">
-          {(['english', 'math', 'social'] as Subject[]).map((sub) => (
+          {(['english', 'math', 'social', 'science', 'japanese'] as Subject[]).filter((sub) => !['science', 'japanese'].includes(sub) || UNITS.some((u) => u.subject === sub)).map((sub) => (
             <button key={sub} className={s.subject === sub ? 'on' : ''} onClick={() => set({ subject: sub, kinds: [...SUBJECT_KINDS[sub]] })}>
-              {sub === 'english' ? '英語（英単語）' : sub === 'math' ? '数学（計算・証明）' : '社会（日本地理）'}
+              {sub === 'english' ? '英語（英単語）' : sub === 'math' ? '数学（計算・証明）' : sub === 'social' ? '社会' : sub === 'science' ? '理科' : '国語'}
             </button>
           ))}
         </div>
@@ -297,9 +306,21 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
         )}
       </section>}
 
-      {s.subject === 'social' && (
+      {(s.subject === 'social' || s.subject === 'science' || s.subject === 'japanese') && kinds.includes('qa') && (
         <section>
-          <h3>地方</h3>
+          <h3>一問一答の単元</h3>
+          <div className="seg wrap">
+            {UNITS.filter((u) => u.subject === s.subject).map((u) => (
+              <button key={u.id} className={s.units.includes(u.id) ? 'on' : ''} onClick={() => set({ units: s.units.includes(u.id) ? s.units.filter((x) => x !== u.id) : [...s.units, u.id] })}>
+                {u.field}：{u.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {s.subject === 'social' && kinds.some((k) => k !== 'qa') && (
+        <section>
+          <h3>地方（日本地理）</h3>
           <div className="seg wrap">
             {REGIONS.map((r, i) => (
               <button key={r.key} className={s.regions.includes(i) ? 'on' : ''} onClick={() => set({ regions: s.regions.includes(i) ? s.regions.filter((x) => x !== i) : [...s.regions, i].sort() })}>
@@ -380,11 +401,11 @@ function SetupForm({ words, busy, onBack, onCreate }: { words: Word[]; busy: boo
       <button
         className="primary big-btn"
         disabled={!ok || busy}
-        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'math' ? [] : s.subject === 'social' ? s.regions : ids, kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title, fun: s.fun, handicap: s.handicap })}
+        onClick={() => onCreate({ subject: s.subject, mode: s.mode, teams: s.teams, ids: s.subject === 'english' ? ids : s.subject === 'social' ? s.regions : [], units: s.units.filter((id) => UNITS.find((u) => u.id === id)?.subject === s.subject), kinds, sec: s.sec, hideLast: s.hideLast && s.sec > 90, title, fun: s.fun, handicap: s.handicap })}
       >
         バトルを開く（参加の受付を始める）
       </button>
-      {!ok && <p className="error fine">{s.subject === 'english' ? '範囲に4語以上、' : ''}問題の種類を1つ以上選んでください。</p>}
+      {!ok && <p className="error fine">{s.subject === 'english' ? '範囲に4語以上、' : ''}問題の種類を1つ以上選んでください{kinds.includes('qa') ? '（一問一答は単元も）' : ''}。</p>}
     </div>
   )
 }
