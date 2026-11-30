@@ -567,3 +567,24 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .hist-head { display: grid; gap: 2px; }
 .hist-head small { color: var(--ink-2); font-size: 0.78rem; }
 .hist-list p { margin: 4px 0 0; }
+
+/* 毎日の目標・連続記録・今日の1問 */
+.daily { margin: 12px 0 4px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.daily-top { display: flex; gap: 14px; align-items: center; }
+.streak { display: grid; justify-items: center; color: var(--ink-2); line-height: 1.1; min-width: 64px; }
+.streak b { font-size: 1.6rem; color: var(--ink); }
+.streak span { font-size: 0.7rem; }
+.streak.on svg { color: #ff7a3d; }
+.goal { flex: 1; display: grid; gap: 4px; }
+.goal-text { font-size: 0.9rem; }
+.goal-text b { font-size: 1.2rem; }
+.goal-ok { margin-left: 8px; color: var(--ok); font-weight: 800; }
+.goal-bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb13d, var(--accent)); transition: width 0.4s; }
+.goal select { justify-self: start; font-size: 0.75rem; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); }
+.daily-hint { margin: 6px 0 0; color: var(--accent); }
+.daily-q { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.daily-q-head { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.9rem; color: var(--accent); }
+.daily-prompt { margin: 6px 0; font-weight: 700; line-height: 1.5; }
+.daily-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.daily-choices .choice { padding: 8px 10px; font-size: 0.88rem; min-height: 0; justify-content: space-between; }
