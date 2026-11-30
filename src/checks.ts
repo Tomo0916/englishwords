@@ -5,6 +5,7 @@
 import { supabase } from './supabase'
 import { CALC_INFO, CALC_KINDS, type CalcKind, makeCalc } from './math/calc'
 import { makeProof } from './math/proof'
+import { CHOICE_INFO, CHOICE_KINDS, makeChoice } from './math/more'
 import { meaningText, pickDistractors, shuffle } from './quiz'
 import { GEO_INFO, type GeoKind, type GeoQ, REGIONS, makeGeo } from './social/geo'
 import { UNITS, makeUnitQ } from './subjects/units'
@@ -58,7 +59,18 @@ export function checkUnits(words: Word[]): CheckUnit[] {
       label: `${CALC_INFO[k].label}（${CALC_INFO[k].grade}）`,
       make: () => {
         const c = makeCalc(k as CalcKind)
-        return { prompt: c.text, number: c.answer, minus: k === 'signed', answer: String(c.answer) }
+        return { prompt: c.ask ? `${c.text}　${c.ask.replace(' =', '')}` : c.text, number: c.answer, minus: k === 'signed' || k === 'eq', answer: String(c.answer) }
+      },
+    })
+  }
+  for (const k of CHOICE_KINDS) {
+    out.push({
+      id: `math:${k}`,
+      subject: 'math',
+      label: `${CHOICE_INFO[k].label}（${CHOICE_INFO[k].grade}）`,
+      make: () => {
+        const c = makeChoice(k)
+        return { prompt: c.prompt, tex: true, choices: c.choices, answer: c.answer, note: c.note }
       },
     })
   }

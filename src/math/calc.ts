@@ -1,6 +1,6 @@
 /** 数学：計算トレーニングの問題（九九・暗算・正負の数）。バトルと練習で共通に使う */
 
-export type CalcKind = 'kuku' | 'addsub' | 'muldiv' | 'signed'
+export type CalcKind = 'kuku' | 'addsub' | 'muldiv' | 'signed' | 'eq'
 
 export interface CalcInfo {
   label: string
@@ -12,6 +12,7 @@ export const CALC_INFO: Record<CalcKind, CalcInfo> = {
   addsub: { label: 'たし算・ひき算', detail: '2けたの暗算', grade: '小学校' },
   muldiv: { label: 'かけ算・わり算', detail: '2けた×1けた、わり切れるわり算', grade: '小学校' },
   signed: { label: '正負の数', detail: '負の数のたし算・ひき算・かけ算', grade: '中1' },
+  eq: { label: '1次方程式', detail: 'x の値を求める', grade: '中1' },
 }
 export const CALC_KINDS = Object.keys(CALC_INFO) as CalcKind[]
 
@@ -19,6 +20,8 @@ export interface CalcQ {
   kind: CalcKind
   /** 画面に出す式（例：7 × 8） */
   text: string
+  /** 答えの前に出す文字（方程式なら「x =」。ふつうは式のあとに「=」） */
+  ask?: string
   answer: number
 }
 
@@ -54,6 +57,22 @@ export function makeCalc(kind: CalcKind, dan?: number): CalcQ {
       const b = rnd(2, 9)
       const q = rnd(2, 12)
       return { kind, text: `${b * q} ÷ ${b}`, answer: q }
+    }
+    case 'eq': {
+      // ax + b = c（答えは整数）。ときどき ax + b = dx + e の形
+      let x = rnd(-9, 9)
+      if (x === 0) x = rnd(1, 9)
+      const a = rnd(2, 9)
+      const b = rnd(-15, 15)
+      const sgn = (n: number) => (n < 0 ? ` ${MINUS} ${-n}` : n > 0 ? ` + ${n}` : '')
+      if (Math.random() < 0.35) {
+        const d = rnd(1, a - 1)
+        const e = (a - d) * x + b
+        const dx = d === 1 ? 'x' : `${d}x`
+        return { kind, text: `${a}x${sgn(b)} = ${dx}${sgn(e)}`, ask: 'x =', answer: x }
+      }
+      const c = a * x + b
+      return { kind, text: `${a}x${sgn(b)} = ${c < 0 ? MINUS + -c : c}`, ask: 'x =', answer: x }
     }
     case 'signed': {
       let a = rnd(-9, 9)

@@ -614,3 +614,9 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .unit-main .grade { justify-self: start; font-size: 0.7rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .unit-pick { display: flex; gap: 4px; align-items: center; padding: 4px 12px 10px; font-size: 0.75rem; color: var(--ink-2); }
 .sticky-btn { position: sticky; bottom: 12px; }
+.proof-prompt.big { font-size: 1.15rem; }
+.tex-choice .katex { font-size: 1.15em; }
+.calc-prompt { flex-wrap: wrap; }
+.calc-prompt .expr.eq { flex-basis: 100%; text-align: center; font-size: 1.8rem; }
+/* 練習中は、ホームの上の案内を隠して問題に集中 */
+.app:has(.drill) .daily, .app:has(.drill) .subject-tabs, .app:has(.drill) .room-card, .app:has(.drill) .homework, .app:has(.drill) .battle-banner { display: none; }

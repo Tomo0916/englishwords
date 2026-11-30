@@ -33,7 +33,7 @@ import { ArrowLeft, Flame, Shield, Sparkles, Trophy, Volume2 } from '../icons'
 import { Awards, RankList } from './BattleParts'
 import { Avatar } from '../avatar/Avatar'
 import { loadProfile, titleLabel } from '../avatar/profile'
-import { CalcPrompt } from './MathHome'
+import { CalcPrompt, ChoiceView } from './MathHome'
 import { NumPad } from './NumPad'
 import { GeoQuestionView } from './SocialHome'
 import { UnitQuestionView } from './UnitQuiz'
@@ -235,7 +235,7 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
         record(q.word.id, false) // まちがえた単語は「苦手」に入る
         onWrong(q.word.id)
       }
-      setTimeout(goNext, (shielded ? 300 : PENALTY_MS) + (q.proof ? 2600 : q.geo || q.unitq ? 1400 : 400))
+      setTimeout(goNext, (shielded ? 300 : PENALTY_MS) + (q.proof ? 2600 : q.geo || q.unitq || q.mathq ? 1400 : 400))
     }
   }
 
@@ -294,6 +294,15 @@ function Play({ b, range, pool, myTeam, onWrong }: { b: B; range: Word[]; pool: 
 function BattleQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | null; onAnswer: (v: string, ok: boolean) => void }) {
   if (q.calc) return <CalcQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
   if (q.proof) return <ProofQuestion q={q} chosen={chosen} onAnswer={onAnswer} />
+  if (q.mathq)
+    return (
+      <div className="battle-q">
+        <div className="kind-tag">
+          {KIND_INFO[q.kind].label} <span>{KIND_INFO[q.kind].pts}点</span>
+        </div>
+        <ChoiceView q={q.mathq} chosen={chosen} onAnswer={(c) => onAnswer(c, c === q.answer)} />
+      </div>
+    )
   if (q.unitq)
     return (
       <div className="battle-q">
@@ -355,7 +364,7 @@ function CalcQuestion({ q, chosen, onAnswer }: { q: BQuestion; chosen: string | 
       <NumPad
         value={val}
         onChange={setVal}
-        minus={q.kind === 'signed'}
+        minus={q.kind === 'signed' || q.kind === 'eq'}
         disabled={answered}
         onSubmit={() => {
           const a = parseAnswer(val)

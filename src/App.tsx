@@ -18,7 +18,6 @@ import { DailyCard } from './components/Daily'
 import './subjects/social'
 import { Records } from './components/Records'
 import { type Assignment, logActivity, setCurrentAssignment, flushActivity } from './activity'
-import type { CalcKind } from './math/calc'
 import type { GeoKind, RegionKey } from './social/geo'
 import { AvatarPage } from './components/AvatarPage'
 import { Avatar } from './avatar/Avatar'
@@ -216,7 +215,7 @@ export default function App() {
     logActivity('english', mode, answers.filter((a) => a.correct).length, answers.length, answers.reduce((t, a) => t + a.ms, 0))
   }
   // 宿題をタップしたとき
-  const [launch, setLaunch] = useState<{ calc?: CalcKind; regions?: RegionKey[]; kinds?: GeoKind[]; unit?: string; n: number } | null>(null)
+  const [launch, setLaunch] = useState<{ calc?: string; regions?: RegionKey[]; kinds?: GeoKind[]; unit?: string; n: number } | null>(null)
   const launchHomework = (a: Assignment) => {
     setCurrentAssignment(a.id)
     const sp = a.spec
@@ -227,7 +226,7 @@ export default function App() {
     }
     if (a.subject === 'math' || a.subject === 'social' || a.subject === 'science' || a.subject === 'japanese') {
       setSubject(a.subject)
-      setLaunch({ calc: sp.calc as CalcKind, regions: sp.regions as RegionKey[], kinds: sp.kinds as GeoKind[], unit: sp.unit, n: Date.now() })
+      setLaunch({ calc: sp.calc, regions: sp.regions as RegionKey[], kinds: sp.kinds as GeoKind[], unit: sp.unit, n: Date.now() })
     }
   }
   useEffect(() => {
