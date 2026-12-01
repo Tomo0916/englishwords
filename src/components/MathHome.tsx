@@ -8,6 +8,7 @@ import { ArrowLeft, Calculator, ExternalLink, Triangle } from '../icons'
 import { NumPad } from './NumPad'
 import { UnitList, UnitQuiz } from './UnitQuiz'
 import { UNITS } from '../subjects/units'
+import { YachtGame, YachtQuiz, YachtRanking, Die } from './Yacht'
 
 const PROOF_URL = 'https://tomo0916.github.io/proof/'
 const BEST_KEY = 'calc-best-v1'
@@ -29,6 +30,7 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
   const [drill, setDrill] = useState<{ kind: CalcKind; dan?: number } | null>(null)
   const [choice, setChoice] = useState<ChoiceKind | null>(null)
   const [unitPlay, setUnitPlay] = useState<{ units: string[]; title: string } | null>(null)
+  const [yacht, setYacht] = useState<'quiz' | 'game' | 'rank' | null>(null)
   // 宿題から来たら、すぐに始める
   useEffect(() => {
     const u = launch?.unit ? UNITS.find((x) => x.id === launch.unit) : null
@@ -43,6 +45,20 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
     onLaunched?.()
   }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [best, setBest] = useState<Best>(loadBest)
+  if (yacht === 'quiz') return <YachtQuiz onExit={() => setYacht(null)} />
+  if (yacht === 'game') return <YachtGame onExit={() => setYacht(null)} />
+  if (yacht === 'rank')
+    return (
+      <div className="drill">
+        <div className="battle-top">
+          <button className="ghost" onClick={() => setYacht(null)}>
+            <ArrowLeft size={18} /> もどる
+          </button>
+          <b>ヨット ランキング</b>
+        </div>
+        <YachtRanking />
+      </div>
+    )
   if (unitPlay) return <UnitQuiz units={unitPlay.units} title={unitPlay.title} onExit={() => setUnitPlay(null)} />
   if (choice) return <ChoiceDrill kind={choice} onExit={() => setChoice(null)} />
   if (drill)
@@ -60,6 +76,27 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
     <div className="math-home">
       <p className="fine">教科書（啓林館「未来へひろがる数学」）の章ごとの4択10問。問題は毎回自動で作られるので、何回でも練習できます。</p>
       <UnitList subject="math" onPlay={(units, title) => setUnitPlay({ units, title })} />
+
+      <section className="subject-section yacht-home">
+        <h3>
+          <Die v={5} size={20} /> ヨット（サイコロゲームで確率）
+        </h3>
+        <p className="fine">サイコロ5個のゲーム「ヨット」の場面から、確率の問題が出ます。難しさは自動で決まり、力に合わせて出題されます。</p>
+        <div className="menu-grid">
+          <button className="menu-btn" onClick={() => setYacht('quiz')}>
+            <b>確率トレーニング</b>
+            <small>10問・レベルを選べる</small>
+          </button>
+          <button className="menu-btn" onClick={() => setYacht('game')}>
+            <b>ひとりでヨット</b>
+            <small>12ターン・途中で確率クイズ</small>
+          </button>
+          <button className="menu-btn" onClick={() => setYacht('rank')}>
+            <b>ランキング</b>
+            <small>今週・これまで</small>
+          </button>
+        </div>
+      </section>
 
       <section className="subject-section">
         <h3>
