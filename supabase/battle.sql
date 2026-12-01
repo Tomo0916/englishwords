@@ -674,3 +674,276 @@ $$;
 
 grant execute on function public.yacht_submit(int, int, int) to authenticated;
 grant execute on function public.yacht_ranking(text) to authenticated;
+
+-- ============================================================
+-- みんなでヨット（合言葉のルームで順番に振る）
+-- サイコロはサーバーで振る（ずるができないように）。点数もサーバーで計算する。
+-- ============================================================
+create table if not exists public.yacht_rooms (
+  id uuid primary key default gen_random_uuid(),
+  code text not null,
+  owner uuid not null default auth.uid(),
+  status text not null default 'wait', -- wait / play / done / closed
+  turn int not null default 0, -- 何人目の番か（seat）
+  round int not null default 1, -- 何ターン目か（1〜12）
+  dice int[] not null default '{1,1,1,1,1}',
+  held boolean[] not null default '{f,f,f,f,f}',
+  rolls int not null default 0, -- この番で振った回数
+  -- 見ている人の確率クイズ用：直前に振り直したときの場面（振る前の目と残した目）
+  scene_dice int[],
+  scene_held boolean[],
+  scene_no int not null default 0,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+alter table public.yacht_rooms enable row level security;
+create index if not exists yacht_rooms_code on public.yacht_rooms (code, created_at desc);
+
+create table if not exists public.yacht_room_players (
+  room_id uuid not null references public.yacht_rooms (id) on delete cascade,
+  user_id uuid not null,
+  email text not null,
+  seat int not null,
+  sheet jsonb not null default '{}'::jsonb,
+  quiz_ok int not null default 0,
+  quiz_n int not null default 0,
+  quiz_seen int not null default 0, -- 答えたクイズの scene_no（同じ場面で2回数えない）
+  joined_at timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+alter table public.yacht_room_players enable row level security;
+
+-- 役の点数（アプリの engine.ts と同じ決まり）
+create or replace function public.yacht_score(p_cat text, d int[])
+returns int language plpgsql immutable as $$
+declare
+  c int[] := array[0, 0, 0, 0, 0, 0];
+  s int := 0;
+  v int;
+  mx int;
+  f int;
+begin
+  foreach v in array d loop c[v] := c[v] + 1; s := s + v; end loop;
+  mx := (select max(x) from unnest(c) x);
+  f := array_position(array['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'], p_cat);
+  if f is not null then return c[f] * f; end if;
+  case p_cat
+    when 'choice' then return s;
+    when 'four' then return case when mx >= 4 then s else 0 end;
+    when 'full' then return case when 3 = any (c) and 2 = any (c) then s else 0 end;
+    when 'sstr' then return case when (c[1] > 0 and c[2] > 0 and c[3] > 0 and c[4] > 0) or (c[2] > 0 and c[3] > 0 and c[4] > 0 and c[5] > 0) or (c[3] > 0 and c[4] > 0 and c[5] > 0 and c[6] > 0) then 15 else 0 end;
+    when 'bstr' then return case when (c[1] > 0 and c[2] > 0 and c[3] > 0 and c[4] > 0 and c[5] > 0) or (c[2] > 0 and c[3] > 0 and c[4] > 0 and c[5] > 0 and c[6] > 0) then 30 else 0 end;
+    when 'yacht' then return case when mx = 5 then 50 else 0 end;
+    else raise exception '欄の名前がおかしいです';
+  end case;
+end $$;
+
+create or replace function public.yacht_room_view(p_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  r public.yacht_rooms;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into r from public.yacht_rooms where id = p_id;
+  if r.id is null then return null; end if;
+  return jsonb_build_object(
+    'id', r.id, 'code', r.code, 'status', r.status, 'host', r.owner = auth.uid(),
+    'turn', r.turn, 'round', r.round, 'dice', to_jsonb(r.dice), 'held', to_jsonb(r.held), 'rolls', r.rolls,
+    'scene', case when r.scene_no > 0 then jsonb_build_object('no', r.scene_no, 'dice', to_jsonb(r.scene_dice), 'held', to_jsonb(r.scene_held)) end,
+    'players', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', p.user_id, 'email', p.email, 'seat', p.seat, 'sheet', p.sheet,
+        'quiz_ok', p.quiz_ok, 'quiz_n', p.quiz_n, 'quiz_seen', p.quiz_seen, 'me', p.user_id = auth.uid(),
+        'avatar', (select pr.avatar from public.profiles pr where pr.user_id = p.user_id)
+      ) order by p.seat)
+      from public.yacht_room_players p where p.room_id = r.id), '[]'::jsonb)
+  );
+end $$;
+
+-- ルームを作る（4けたの合言葉）
+create or replace function public.yacht_room_create()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_code text;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  update public.yacht_rooms set status = 'closed' where owner = auth.uid() and status in ('wait', 'play');
+  loop
+    v_code := lpad((floor(random() * 10000))::int::text, 4, '0');
+    exit when not exists (select 1 from public.yacht_rooms where code = v_code and status <> 'closed' and created_at > now() - interval '3 hours');
+  end loop;
+  insert into public.yacht_rooms (code) values (v_code) returning id into v_id;
+  insert into public.yacht_room_players (room_id, user_id, email, seat) values (v_id, auth.uid(), lower(auth.jwt() ->> 'email'), 0);
+  return public.yacht_room_view(v_id);
+end $$;
+
+-- 合言葉で入る（始まる前だけ・6人まで。もう入っているなら、そのまま見る）
+create or replace function public.yacht_room_join(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  r public.yacht_rooms;
+  n int;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into r from public.yacht_rooms
+  where code = p_code and status <> 'closed' and created_at > now() - interval '3 hours'
+  order by created_at desc limit 1;
+  if r.id is null then raise exception 'その合言葉のルームはありません'; end if;
+  if exists (select 1 from public.yacht_room_players where room_id = r.id and user_id = auth.uid()) then
+    return public.yacht_room_view(r.id);
+  end if;
+  if r.status <> 'wait' then raise exception 'もう始まっています'; end if;
+  select count(*) into n from public.yacht_room_players where room_id = r.id;
+  if n >= 6 then raise exception '6人でいっぱいです'; end if;
+  insert into public.yacht_room_players (room_id, user_id, email, seat)
+  values (r.id, auth.uid(), lower(auth.jwt() ->> 'email'), (select coalesce(max(seat), -1) + 1 from public.yacht_room_players where room_id = r.id));
+  update public.yacht_rooms set updated_at = now() where id = r.id;
+  return public.yacht_room_view(r.id);
+end $$;
+
+-- 自分が入っている、いちばん新しいルーム（画面を開き直したとき用）
+create or replace function public.yacht_room_mine()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_allowed() then return null; end if;
+  select r.id into v_id from public.yacht_rooms r join public.yacht_room_players p on p.room_id = r.id
+  where p.user_id = auth.uid() and r.status in ('wait', 'play') and r.created_at > now() - interval '3 hours'
+  order by r.created_at desc limit 1;
+  if v_id is null then return null; end if;
+  return public.yacht_room_view(v_id);
+end $$;
+
+-- はじめる（作った人だけ）。順番は入った順
+create or replace function public.yacht_room_start(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if not exists (select 1 from public.yacht_rooms where id = p_id and owner = auth.uid() and status = 'wait') then
+    return public.yacht_room_view(p_id);
+  end if;
+  -- 抜けた人がいても順番がとばないように、入った順に 0,1,2… とつけ直す
+  update public.yacht_room_players p set seat = s.n
+  from (select user_id, row_number() over (order by joined_at) - 1 as n from public.yacht_room_players where room_id = p_id) s
+  where p.room_id = p_id and p.user_id = s.user_id;
+  update public.yacht_rooms set status = 'play', turn = 0, round = 1, rolls = 0, held = '{f,f,f,f,f}', scene_no = 0, updated_at = now()
+  where id = p_id;
+  return public.yacht_room_view(p_id);
+end $$;
+
+-- 振る（自分の番だけ・1つの番で3回まで）。held は残す目
+create or replace function public.yacht_room_roll(p_id uuid, p_held boolean[])
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  r public.yacht_rooms;
+  v_seat int;
+  d int[];
+  h boolean[];
+  i int;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into r from public.yacht_rooms where id = p_id for update;
+  select seat into v_seat from public.yacht_room_players where room_id = p_id and user_id = auth.uid();
+  if r.status <> 'play' or v_seat is distinct from r.turn then raise exception 'いまはあなたの番ではありません'; end if;
+  if r.rolls >= 3 then raise exception 'もう3回振りました'; end if;
+  -- 1回目は全部振る
+  h := case when r.rolls = 0 or p_held is null or array_length(p_held, 1) <> 5 then '{f,f,f,f,f}'::boolean[] else p_held end;
+  d := r.dice;
+  for i in 1..5 loop
+    if not h[i] then d[i] := 1 + floor(random() * 6)::int; end if;
+  end loop;
+  update public.yacht_rooms set
+    dice = d, held = h, rolls = r.rolls + 1, updated_at = now(),
+    -- 1〜4個残して振り直したときは、見ている人のクイズの場面にする
+    scene_dice = case when r.rolls >= 1 and (select count(*) from unnest(h) x where x) between 1 and 4 then r.dice else scene_dice end,
+    scene_held = case when r.rolls >= 1 and (select count(*) from unnest(h) x where x) between 1 and 4 then h else scene_held end,
+    scene_no = case when r.rolls >= 1 and (select count(*) from unnest(h) x where x) between 1 and 4 then scene_no + 1 else scene_no end
+  where id = p_id;
+  return public.yacht_room_view(p_id);
+end $$;
+
+-- 次の人の番へ（全員12欄うまったら終わり）
+create or replace function public.yacht_room_next(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  n int;
+  r public.yacht_rooms;
+begin
+  select * into r from public.yacht_rooms where id = p_id;
+  select count(*) into n from public.yacht_room_players where room_id = p_id;
+  if r.turn + 1 >= n then
+    if r.round >= 12 then
+      update public.yacht_rooms set status = 'done', rolls = 0, updated_at = now() where id = p_id;
+      return;
+    end if;
+    update public.yacht_rooms set turn = 0, round = r.round + 1, rolls = 0, held = '{f,f,f,f,f}', updated_at = now() where id = p_id;
+  else
+    update public.yacht_rooms set turn = r.turn + 1, rolls = 0, held = '{f,f,f,f,f}', updated_at = now() where id = p_id;
+  end if;
+end $$;
+
+-- 欄に点を書く（自分の番・1回以上振ったあと）
+create or replace function public.yacht_room_score(p_id uuid, p_cat text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  r public.yacht_rooms;
+  p public.yacht_room_players;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into r from public.yacht_rooms where id = p_id for update;
+  select * into p from public.yacht_room_players where room_id = p_id and user_id = auth.uid();
+  if r.status <> 'play' or p.seat is distinct from r.turn then raise exception 'いまはあなたの番ではありません'; end if;
+  if r.rolls < 1 then raise exception '先にサイコロを振ってください'; end if;
+  if p.sheet ? p_cat then raise exception 'その欄はもう使いました'; end if;
+  update public.yacht_room_players set sheet = sheet || jsonb_build_object(p_cat, public.yacht_score(p_cat, r.dice))
+  where room_id = p_id and user_id = auth.uid();
+  perform public.yacht_room_next(p_id);
+  return public.yacht_room_view(p_id);
+end $$;
+
+-- 作った人が、止まっている人の番を代わりに進める（振っていれば点の高い欄、振っていなければ空いている欄に0点）
+create or replace function public.yacht_room_skip(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  r public.yacht_rooms;
+  p public.yacht_room_players;
+  v_cat text;
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  select * into r from public.yacht_rooms where id = p_id and owner = auth.uid() for update;
+  if r.id is null or r.status <> 'play' then raise exception 'できません'; end if;
+  select * into p from public.yacht_room_players where room_id = p_id and seat = r.turn;
+  select c into v_cat from unnest(array['ones', 'twos', 'threes', 'fours', 'fives', 'sixes', 'choice', 'four', 'full', 'sstr', 'bstr', 'yacht']) with ordinality as t(c, o)
+  where not (p.sheet ? c)
+  order by case when r.rolls > 0 then public.yacht_score(c, r.dice) else 0 end desc, o
+  limit 1;
+  update public.yacht_room_players set sheet = sheet || jsonb_build_object(v_cat, case when r.rolls > 0 then public.yacht_score(v_cat, r.dice) else 0 end)
+  where room_id = p_id and seat = r.turn;
+  perform public.yacht_room_next(p_id);
+  return public.yacht_room_view(p_id);
+end $$;
+
+-- 見ている人の確率クイズの結果（同じ場面は1回だけ数える）
+create or replace function public.yacht_room_quiz(p_id uuid, p_no int, p_ok boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  update public.yacht_room_players set quiz_n = quiz_n + 1, quiz_ok = quiz_ok + case when p_ok then 1 else 0 end, quiz_seen = p_no
+  where room_id = p_id and user_id = auth.uid() and quiz_seen < p_no
+    and p_no <= (select scene_no from public.yacht_rooms where id = p_id);
+end $$;
+
+-- 抜ける（始まる前だけ）／作った人が閉じる
+create or replace function public.yacht_room_leave(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  if exists (select 1 from public.yacht_rooms where id = p_id and owner = auth.uid()) then
+    update public.yacht_rooms set status = 'closed' where id = p_id;
+  else
+    delete from public.yacht_room_players p using public.yacht_rooms r
+    where p.room_id = p_id and p.user_id = auth.uid() and r.id = p_id and r.status = 'wait';
+  end if;
+end $$;

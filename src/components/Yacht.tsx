@@ -131,7 +131,7 @@ export function YachtQuiz({ onExit }: { onExit: () => void }) {
 
   if (lv == null)
     return (
-      <div className="drill">
+      <div className="drill yacht-game">
         <div className="battle-top">
           <button className="ghost" onClick={onExit}>
             <ArrowLeft size={18} /> もどる
@@ -170,7 +170,7 @@ export function YachtQuiz({ onExit }: { onExit: () => void }) {
 
   if (i >= COUNT)
     return (
-      <div className="drill">
+      <div className="drill yacht-game">
         <div className="result-card">
           <h2>
             {ok}/{COUNT}問 正解
@@ -197,7 +197,7 @@ export function YachtQuiz({ onExit }: { onExit: () => void }) {
     )
 
   return (
-    <div className="drill">
+    <div className="drill yacht-game">
       <div className="battle-top">
         <button className="ghost" onClick={() => setLv(null)}>
           <ArrowLeft size={18} /> やめる
@@ -299,7 +299,7 @@ export function YachtGame({ onExit }: { onExit: () => void }) {
 
   if (!started)
     return (
-      <div className="drill">
+      <div className="drill yacht-game">
         <div className="battle-top">
           <button className="ghost" onClick={onExit}>
             <ArrowLeft size={18} /> もどる
@@ -335,7 +335,7 @@ export function YachtGame({ onExit }: { onExit: () => void }) {
 
   if (quiz)
     return (
-      <div className="drill">
+      <div className="drill yacht-game">
         <div className="battle-top">
           <b>確率クイズ</b>
           <span className="fine">
@@ -369,7 +369,7 @@ export function YachtGame({ onExit }: { onExit: () => void }) {
 
   if (over)
     return (
-      <div className="drill">
+      <div className="drill yacht-game">
         <div className="result-card">
           <h2>{total(sheet)}点</h2>
           <p>
@@ -416,7 +416,7 @@ export function YachtGame({ onExit }: { onExit: () => void }) {
       <button className="primary big-btn" disabled={rolls >= 3 || rolling} onClick={roll}>
         {rolls === 0 ? 'サイコロを振る' : rolls >= 3 ? '欄を選んでください' : `振り直す（あと${3 - rolls}回）`}
       </button>
-      {rolls > 0 && rolls < 3 && <p className="fine center">残したい目をタップ（{keptDice(dice, held).length}個のこす）</p>}
+      {rolls > 0 && rolls < 3 && <p className="fine center-text">残したい目をタップ（{keptDice(dice, held).length}個のこす）</p>}
       <table className="yacht-sheet">
         <tbody>
           {CATS.map((c) => {
@@ -439,7 +439,7 @@ export function YachtGame({ onExit }: { onExit: () => void }) {
           </tr>
         </tbody>
       </table>
-      <p className="fine center">
+      <p className="fine center-text">
         確率クイズ：{QUIZ_LABEL[quizMode]}（正解 {qOk}/{qN}）
       </p>
     </div>
