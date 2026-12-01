@@ -9,6 +9,7 @@ import { NumPad } from './NumPad'
 import { UnitList, UnitQuiz } from './UnitQuiz'
 import { UNITS } from '../subjects/units'
 import { YachtGame, YachtQuiz, YachtRanking, Die } from './Yacht'
+import { YachtRoom } from './YachtRoom'
 
 const PROOF_URL = 'https://tomo0916.github.io/proof/'
 const BEST_KEY = 'calc-best-v1'
@@ -30,7 +31,7 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
   const [drill, setDrill] = useState<{ kind: CalcKind; dan?: number } | null>(null)
   const [choice, setChoice] = useState<ChoiceKind | null>(null)
   const [unitPlay, setUnitPlay] = useState<{ units: string[]; title: string } | null>(null)
-  const [yacht, setYacht] = useState<'quiz' | 'game' | 'rank' | null>(null)
+  const [yacht, setYacht] = useState<'quiz' | 'game' | 'rank' | 'room' | null>(null)
   // 宿題から来たら、すぐに始める
   useEffect(() => {
     const u = launch?.unit ? UNITS.find((x) => x.id === launch.unit) : null
@@ -46,6 +47,7 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
   }, [launch?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const [best, setBest] = useState<Best>(loadBest)
   if (yacht === 'quiz') return <YachtQuiz onExit={() => setYacht(null)} />
+  if (yacht === 'room') return <YachtRoom onExit={() => setYacht(null)} />
   if (yacht === 'game') return <YachtGame onExit={() => setYacht(null)} />
   if (yacht === 'rank')
     return (
@@ -90,6 +92,10 @@ export function MathHome({ launch, onLaunched }: { launch?: { calc?: string; uni
           <button className="menu-btn" onClick={() => setYacht('game')}>
             <b>ひとりでヨット</b>
             <small>12ターン・途中で確率クイズ</small>
+          </button>
+          <button className="menu-btn" onClick={() => setYacht('room')}>
+            <b>みんなでヨット</b>
+            <small>合言葉で2〜6人・見ている間は確率クイズ</small>
           </button>
           <button className="menu-btn" onClick={() => setYacht('rank')}>
             <b>ランキング</b>

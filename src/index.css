@@ -642,7 +642,6 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .yacht-scene { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; }
 .scene-label { font-size: 1.1rem; width: 1.4em; text-align: center; }
 .yacht-diff { text-align: right; margin: 0; }
-.center { text-align: center; }
 .rating { font-size: 1.4rem; color: var(--accent); }
 .level-list { display: grid; gap: 8px; margin: 10px 0; }
 .level-list button { text-align: left; padding: 12px 14px; }
@@ -668,3 +667,21 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .yacht-rank .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drill.yacht-game { display: block; }
 .drill.yacht-game > * + * { margin-top: 8px; }
+.yroom-lobby { display: grid; gap: 10px; margin-top: 10px; }
+.yroom-lobby .row { display: flex; gap: 8px; }
+.yroom-lobby input { flex: 1; font-size: 1.3rem; letter-spacing: 0.3em; text-align: center; }
+.room-code-big { display: grid; justify-items: center; margin: 12px 0; }
+.room-code-big b { font-size: 3rem; letter-spacing: 0.2em; color: var(--accent); }
+.yroom-players { list-style: none; padding: 0; display: grid; gap: 6px; }
+.yroom-players li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.yroom-players li.me { border-color: var(--accent); }
+.yroom-turns { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.yroom-chip { display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 4px; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); white-space: nowrap; font-size: 0.85rem; box-shadow: none; }
+.yroom-chip.now { border-color: var(--accent); background: var(--accent-soft); }
+.yroom-chip.view { outline: 2px dashed var(--ink-2); outline-offset: 1px; }
+.yroom-chip b { font-variant-numeric: tabular-nums; }
+.yroom-who { margin: 4px 0; }
+.accent { color: var(--accent); }
+.yroom-quiz { border: 2px solid var(--accent); border-radius: 14px; padding: 8px; background: var(--surface); }
+.yroom-sheet-title { margin: 12px 0 0; }
+button.small { font-size: 0.8rem; padding: 6px 10px; }
