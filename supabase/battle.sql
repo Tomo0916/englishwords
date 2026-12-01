@@ -630,3 +630,47 @@ end $$;
 
 revoke all on function public.battle_view(uuid) from public, anon, authenticated;
 revoke all on function public.battle_phase(public.battles) from public, anon;
+
+-- ============================================================
+-- ヨット（ひとりで遊んだ点数とランキング）
+-- ============================================================
+create table if not exists public.yacht_scores (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid(),
+  email text not null,
+  score int not null,
+  quiz_ok int not null default 0,
+  quiz_n int not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.yacht_scores enable row level security;
+create index if not exists yacht_scores_time on public.yacht_scores (created_at desc);
+
+create or replace function public.yacht_submit(p_score int, p_quiz_ok int, p_quiz_n int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_allowed() then raise exception 'メンバーのみ'; end if;
+  -- ヨットの最高点は 323 点（1〜6 で 105＋ボーナス 35、チョイス 30、フォーダイス 30、フルハウス 28、S 15、B 30、ヨット 50）
+  if p_score not between 0 and 323 or p_quiz_n not between 0 and 100 or p_quiz_ok not between 0 and p_quiz_n then return; end if;
+  insert into public.yacht_scores (user_id, email, score, quiz_ok, quiz_n)
+  values (auth.uid(), lower(auth.jwt() ->> 'email'), p_score, p_quiz_ok, p_quiz_n);
+end $$;
+
+-- ランキング：1人いちばんよい点だけ（今週 or これまで）、上位 20 人
+create or replace function public.yacht_ranking(p_period text default 'week')
+returns table (email text, avatar text, score int, quiz_ok int, quiz_n int, me boolean)
+language sql stable security definer set search_path = public as $$
+  select s.email, (select pr.avatar from public.profiles pr where pr.user_id = s.user_id), s.score, s.quiz_ok, s.quiz_n, s.user_id = auth.uid()
+  from (
+    select distinct on (user_id) user_id, email, score, quiz_ok, quiz_n
+    from public.yacht_scores
+    where public.is_allowed()
+      and (p_period <> 'week' or created_at >= date_trunc('week', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo')
+    order by user_id, score desc, quiz_ok desc, created_at
+  ) s
+  order by s.score desc, s.quiz_ok desc
+  limit 20;
+$$;
+
+grant execute on function public.yacht_submit(int, int, int) to authenticated;
+grant execute on function public.yacht_ranking(text) to authenticated;

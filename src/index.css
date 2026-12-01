@@ -625,3 +625,46 @@ input.wrong { border-color: var(--ng) !important; background: var(--ng-soft) !im
 .app:has(.drill) .daily, .app:has(.drill) .subject-tabs, .app:has(.drill) .room-card, .app:has(.drill) .homework, .app:has(.drill) .battle-banner { display: none; }
 .subject-tabs button { padding: 10px 2px; font-size: 0.92rem; }
 .units-home > .fine { margin: 10px 0 0; }
+
+/* ---------- ヨット ---------- */
+.die rect { fill: #fff; stroke: #2b2b2b; stroke-width: 5; }
+.die circle { fill: #2b2b2b; }
+.die circle.red { fill: #d33; }
+.die text { fill: #999; }
+.die.unknown rect { fill: var(--surface-2); stroke: #bbb; stroke-dasharray: 8 6; }
+.die.held rect { fill: #fff5cc; stroke: var(--accent); stroke-width: 8; }
+.die.rolling { animation: die-roll 0.45s ease-in-out; }
+@keyframes die-roll { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(160deg) scale(0.85); } 100% { transform: rotate(360deg) scale(1); } }
+.die-btn { display: grid; justify-items: center; gap: 2px; background: none; border: none; padding: 2px; box-shadow: none; }
+.die-btn small { font-size: 0.7rem; color: var(--accent); font-weight: 700; min-height: 1em; }
+.dice-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.dice-row.big { gap: 6px; margin: 12px 0 6px; }
+.yacht-scene { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; }
+.scene-label { font-size: 1.1rem; width: 1.4em; text-align: center; }
+.yacht-diff { text-align: right; margin: 0; }
+.center { text-align: center; }
+.rating { font-size: 1.4rem; color: var(--accent); }
+.level-list { display: grid; gap: 8px; margin: 10px 0; }
+.level-list button { text-align: left; padding: 12px 14px; }
+.menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.menu-btn { display: grid; gap: 2px; text-align: left; padding: 12px 14px; }
+.menu-btn small { color: var(--ink-2); font-weight: 400; }
+.yacht-sheet { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+.yacht-sheet th, .yacht-sheet td { border-bottom: 1px solid var(--line); padding: 7px 6px; text-align: left; }
+.yacht-sheet th { white-space: nowrap; }
+.yacht-sheet .pts { text-align: right; font-weight: 800; width: 3.5em; font-variant-numeric: tabular-nums; }
+.yacht-sheet tr.can { cursor: pointer; }
+.yacht-sheet tr.can:hover { background: var(--accent-soft); }
+.yacht-sheet tr.done { color: var(--ink-2); }
+.yacht-sheet .preview { color: var(--accent); opacity: 0.75; }
+.yacht-sheet tr.bonus th, .yacht-sheet tr.bonus td { border-bottom: none; }
+.yacht-rules ul { padding-left: 1.2em; margin: 6px 0; }
+.yacht-ranking { margin-top: 14px; }
+.yacht-ranking h3 { display: flex; align-items: center; gap: 6px; }
+.yacht-rank { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.yacht-rank li { display: grid; grid-template-columns: 2em auto 1fr auto auto; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+.yacht-rank li.me { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.yacht-rank .place { font-weight: 800; text-align: center; }
+.yacht-rank .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drill.yacht-game { display: block; }
+.drill.yacht-game > * + * { margin-top: 8px; }
